@@ -13,9 +13,9 @@ Quattro patch selezionabili singolarmente per Oto Music `com.piyush.music`, vers
 
 [**Apri in Morphe Manager**](https://morphe.software/add-source?github=SimpleDevPerson/oto-patches&name=Oto%20Music%20Patches&app=com.piyush.music) · [Scarica il bundle `.mpp`](https://github.com/SimpleDevPerson/oto-patches/releases/latest)
 
-La repository è privata. Per usare il link diretto, configura in Morphe Manager un token GitHub personale con permesso **Contents: Read-only** per `SimpleDevPerson/oto-patches`, in **Impostazioni → Aggiornamenti → GitHub PAT** (modalità Esperto). Apri il link su Android e conferma l’aggiunta della sorgente. Puoi anche inserire `https://github.com/SimpleDevPerson/oto-patches` in **Sorgenti → + → Remota**. [Guida alle sorgenti Morphe](https://github.com/MorpheApp/morphe-manager/blob/main/docs/patch-sources.md)
+Apri il link su Android e conferma l’aggiunta della sorgente. La repository è pubblica e l’importazione funziona senza token GitHub. Puoi anche inserire `https://github.com/SimpleDevPerson/oto-patches` in **Sorgenti → + → Remota**. [Guida alle sorgenti Morphe](https://github.com/MorpheApp/morphe-manager/blob/main/docs/patch-sources.md)
 
-Per l’importazione locale, scarica il file `.mpp` dalla release accedendo a GitHub e selezionalo in **Sorgenti → + → Locale**.
+Per l’importazione locale, scarica il file `.mpp` dalla release e selezionalo in **Sorgenti → + → Locale**.
 
 ## Build
 
