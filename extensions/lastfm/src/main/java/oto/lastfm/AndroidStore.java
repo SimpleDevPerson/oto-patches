@@ -66,6 +66,24 @@ final class AndroidStore extends SQLiteOpenHelper implements DeliveryQueue.Store
         getWritableDatabase().delete("outbox", "id = ?", new String[]{id});
     }
 
+    ScrobbleOptions options() {
+        ScrobbleOptions defaults = ScrobbleOptions.DEFAULT;
+        return new ScrobbleOptions(preferences.getInt("minimumSeconds", defaults.minimumSeconds),
+                preferences.getInt("delayPercent", defaults.delayPercent),
+                preferences.getInt("delaySeconds", defaults.delaySeconds),
+                preferences.getBoolean("nowPlaying", false), preferences.getBoolean("syncFavorites", false),
+                preferences.getBoolean("cleanup", false), preferences.getString("regex", ""),
+                preferences.getBoolean("parseTitle", false), preferences.getBoolean("fillAlbum", false));
+    }
+
+    void setOption(String name, Object value) {
+        SharedPreferences.Editor edit = preferences.edit();
+        if (value instanceof Boolean) edit.putBoolean(name, (Boolean) value);
+        else if (value instanceof Integer) edit.putInt(name, (Integer) value);
+        else edit.putString(name, (String) value);
+        edit.apply();
+    }
+
     JSONObject load() throws Exception {
         String encrypted = preferences.getString("credentials", "");
         if (encrypted.isEmpty()) return new JSONObject();

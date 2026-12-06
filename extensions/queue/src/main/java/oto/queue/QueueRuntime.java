@@ -32,22 +32,30 @@ public final class QueueRuntime {
     private static final class Selection {
         final Object queue;
         final long previous;
+        final Object deferred;
+        final boolean rewind;
 
-        Selection(Object queue, long previous) {
+        Selection(Object queue, long previous, Object deferred, boolean rewind) {
             this.queue = queue;
             this.previous = previous;
+            this.deferred = deferred;
+            this.rewind = rewind;
         }
     }
 
     private QueueRuntime() {}
 
-    public static void attach(Service current) { service = current; }
+    public static void attach(Service current) {
+        service = current;
+        updateSections(state(current));
+    }
 
     public static void detach(Service current) {
         if (service == current) {
             service = null;
             prepared = -1;
             handoff.set(-1);
+            QueueSectionView.update(QueueSections.HIDDEN);
         }
     }
 
@@ -99,7 +107,10 @@ public final class QueueRuntime {
     public static int terminal(Object state) {
         synchronized (state) {
             List<Object> list = rows(state);
-            return scoped(state, list) ? (QueueOrder.following(list, QueueRuntime::id, index(state)) < 0 ? 1 : 0) : -1;
+            if (!scoped(state, list)) return -1;
+            int current = index(state);
+            return QueueOrder.following(list, QueueRuntime::id, current) < 0
+                    && QueueOrder.pendingAfterReorder(list, QueueRuntime::id, current) < 0 ? 1 : 0;
         }
     }
 
@@ -122,27 +133,63 @@ public final class QueueRuntime {
         }
     }
 
-    public static void beginSelection(Object state) {
-        ArrayList<Object> rows = rows(state);
-        if (scoped(state, rows)) {
-            selection.set(new Selection(state, itemId(rows, index(state))));
-        } else {
+    public static int beginSelection(Service owner, Object state, int requested) {
+        List<Object> playing = rows(state);
+        if (!scoped(state, playing)) {
             selection.remove();
+            return requested;
         }
+        int current = index(state);
+        String cause = name(get(owner, "a\u0332"));
+        boolean userPick = "USER_PICK".equals(cause);
+        boolean backward = requested >= 0 && requested < current && current < playing.size();
+        boolean rewind = backward && (userPick || "MANUAL_PREV".equals(cause)
+                || QueueOrder.pending(itemId(playing, requested)));
+        boolean wrap = backward && ("AUTOPLAY".equals(cause) || "MANUAL_NEXT".equals(cause));
+        boolean promote = userPick && QueueOrder.upcomingPickPosition(playing, QueueRuntime::id, current, requested) != requested;
+        boolean deferred = rewind || wrap || promote;
+        selection.set(new Selection(state, itemId(playing, current), deferred ? playing.get(requested) : null, rewind));
+        // Keep the published cursor steady until the player accepts a source that changes the queue sections.
+        return deferred ? current : requested;
     }
 
-    public static void settleSelection(boolean accepted) {
+    public static Object selectionSong(Object currentSong) {
+        Selection pending = selection.get();
+        return pending == null || pending.deferred == null ? currentSong : song(pending.deferred);
+    }
+
+    public static void settleSelection(Service owner, boolean accepted) {
         Selection before = selection.get();
         selection.remove();
         if (before == null) return;
         Object state = before.queue;
         Object snapshot;
+        boolean changedRows = false;
         synchronized (state) {
             List<Object> list = rows(state);
             if (accepted) {
-                if (!consume(state)) return;
+                if (before.deferred != null) {
+                    int target = list.indexOf(before.deferred);
+                    if (target < 0) return;
+                    int current = index(state);
+                    int position = target;
+                    if (scoped(state, list) && target < current) {
+                        if (before.rewind) {
+                            changedRows = retainQueueBoundary(state, list, current);
+                        } else {
+                            changedRows = clearHistory(state, list);
+                        }
+                    } else if (scoped(state, list)) {
+                        position = QueueOrder.promoteUpcomingPick(list, QueueRuntime::id, current, target);
+                        changedRows = position != target;
+                    }
+                    set(state, "a\u0305", position);
+                    changedRows |= consume(state);
+                } else if (!consume(state)) {
+                    return;
+                }
             } else {
-                if (before.previous == -1) return;
+                if (before.deferred != null || before.previous == -1) return;
                 int previousIndex = -1;
                 for (int i = 0; i < list.size(); i++) {
                     if (id(list.get(i)) == before.previous) {
@@ -156,6 +203,7 @@ public final class QueueRuntime {
             snapshot = invoke(state, "a\u0300");
         }
         invoke(state, "a\u0302", new Class<?>[]{snapshot.getClass()}, snapshot);
+        if (changedRows) invoke(owner, "a\u0317", new Class<?>[]{String.class}, "com.piyush.music.queuechanged");
     }
 
     public static boolean consume(Object state) {
@@ -163,13 +211,45 @@ public final class QueueRuntime {
         int position = index(state);
         long current = itemId(list, position);
         if (!scoped(state, list) || !QueueOrder.pending(current)) return false;
+        replaceId(state, position, current | QueueOrder.PLAYED);
+        return true;
+    }
+
+    public static void beforeHandoff(Object state, int target) {
+        List<Object> playing = rows(state);
+        int current = index(state);
+        if (target < 0 || target >= current || !scoped(state, playing)) return;
+        if (QueueOrder.pending(itemId(playing, target))) retainQueueBoundary(state, playing, current);
+        else clearHistory(state, playing);
+    }
+
+    private static boolean retainQueueBoundary(Object state, List<Object> list, int position) {
+        long occurrence = itemId(list, position);
+        if (!QueueOrder.scoped(occurrence) || QueueOrder.historyEnd(occurrence)) return false;
+        replaceId(state, position, occurrence | QueueOrder.HISTORY_END);
+        return true;
+    }
+
+    private static boolean clearHistory(Object state, List<Object> playing) {
+        boolean changed = false;
+        for (int i = 0; i < playing.size(); i++) {
+            long occurrence = id(playing.get(i));
+            if (QueueOrder.historyEnd(occurrence)) {
+                replaceId(state, i, occurrence & ~QueueOrder.HISTORY_END);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static void replaceId(Object state, int position, long newId) {
+        List<Object> list = rows(state);
         Object row = list.get(position);
-        Object played = withId(row, current | QueueOrder.PLAYED);
-        list.set(position, played);
+        Object replacement = withId(row, newId);
+        list.set(position, replacement);
         List<Object> source = original(state);
         int sourceIndex = source.indexOf(row);
-        if (sourceIndex >= 0) source.set(sourceIndex, played);
-        return true;
+        if (sourceIndex >= 0) source.set(sourceIndex, replacement);
     }
 
     public static void recordPreload(Service owner, int target, Object targetSong) {
@@ -239,51 +319,54 @@ public final class QueueRuntime {
         }
     }
 
-    public static boolean canEdit(int from, int to) {
+    public static boolean canReorder(int from, int to) {
+        Service owner = service;
+        if (owner == null) return true;
+        Object state = state(owner);
+        synchronized (state) {
+            List<Object> playing = rows(state);
+            return !scoped(state, playing) || QueueOrder.canReorder(playing, QueueRuntime::id, index(state), from, to);
+        }
+    }
+
+    public static boolean prepareReorder(Object state, int from, int to) {
+        synchronized (state) {
+            List<Object> playing = rows(state);
+            if (!scoped(state, playing)) return true;
+            int current = index(state);
+            if (!QueueOrder.canReorder(playing, QueueRuntime::id, current, from, to)) return false;
+            int boundarySource = QueueOrder.queueEndSource(QueueOrder.queueEnd(playing, QueueRuntime::id, current), from, to);
+            if (boundarySource >= 0) retainQueueBoundary(state, playing, boundarySource);
+            return true;
+        }
+    }
+
+    public static boolean canRemove(int position) {
         Service owner = service;
         if (owner == null) return true;
         Object state = state(owner);
         synchronized (state) {
             List<Object> list = rows(state);
             if (!scoped(state, list)) return true;
-            int current = index(state);
-            return from > current && to > current
-                    && QueueOrder.pending(itemId(list, from)) && QueueOrder.pending(itemId(list, to));
+            return position > index(state) && QueueOrder.pending(itemId(list, position));
         }
     }
 
-    public static void decorateCurrent(Object holder) {
-        Object row = get(holder, "a\u031b");
-        if (row != null) decorate(holder, (int) invoke(holder, "a\u0305"));
+    public static void updateSections(Object state) {
+        synchronized (state) {
+            List<Object> playing = rows(state);
+            QueueSections sections = scoped(state, playing)
+                    ? QueueSections.forTimeline(playing, QueueRuntime::id, index(state)) : QueueSections.HIDDEN;
+            QueueSectionView.update(sections);
+        }
     }
 
-    public static void decorate(Object holder, int position) {
-        Object row = get(holder, "a\u031b");
-        long rowId = id(row);
-        Service owner = service;
+    public static void bindRow(Object holder, View view) {
+        long rowId = id(get(holder, "a\u031b"));
+        QueueSectionView.bind(view, rowId);
         Object binding = get(holder, "a\u0314");
         View grip = (View) get(binding, "a\u031b");
-        if (owner == null || !QueueOrder.scoped(rowId)) {
-            grip.setVisibility(View.VISIBLE);
-            return;
-        }
-        Object state = state(owner);
-        boolean pending;
-        boolean active;
-        synchronized (state) {
-            List<Object> list = rows(state);
-            active = scoped(state, list);
-            pending = active && position > index(state) && itemId(list, position) == rowId;
-        }
-        boolean manual = QueueOrder.pending(rowId);
-        grip.setVisibility(!active || (pending && manual) ? View.VISIBLE : View.INVISIBLE);
-        Object track = song(row);
-        CharSequence artist = (CharSequence) invoke(track, "getDisplayArtistName");
-        String label = manual ? "Coda" : "Canzoni successive";
-        CharSequence subtitle = pending && !QueueOrder.consumed(rowId) ? label + " · " + artist : artist;
-        Object title = get(binding, "a\u0321");
-        invoke(title, "a\u0312", new Class<?>[]{CharSequence.class, CharSequence.class, String.class},
-                invoke(track, "getTitle"), subtitle, invoke(track, "getReadableDurationString"));
+        grip.setVisibility(View.VISIBLE);
     }
 
     public static long storeId(Object row) {

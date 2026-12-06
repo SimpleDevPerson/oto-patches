@@ -8,7 +8,8 @@ public final class QueueOrder {
     public static final long MANUAL = 1L << 60;
     public static final long MANUAL_ENTRY = SHUFFLE | MANUAL;
     public static final long PLAYED = 1L << 59;
-    public static final long TAGS = MANUAL_ENTRY | PLAYED;
+    public static final long HISTORY_END = 1L << 58;
+    public static final long TAGS = MANUAL_ENTRY | PLAYED | HISTORY_END;
 
     private QueueOrder() {}
 
@@ -23,12 +24,56 @@ public final class QueueOrder {
     public static <T> int insert(List<T> playing, ToLongFunction<T> id, int position, int requested) {
         int first = Math.max(0, Math.min(playing.size(), position + 1));
         if (requested != -1) return first;
-        int index = first;
-        while (index < playing.size() && manualEntry(id.applyAsLong(playing.get(index)))) index++;
-        return index;
+        int history = historyEnd(playing, id, first - 1);
+        int afterManual = first;
+        for (int i = first; i < playing.size(); i++) {
+            if (manualEntry(id.applyAsLong(playing.get(i)))) afterManual = i + 1;
+            else if (i > history) break;
+        }
+        return afterManual;
     }
 
     private static boolean manualEntry(long id) { return scoped(id) && (id & MANUAL) != 0; }
+
+    public static boolean historyEnd(long id) { return scoped(id) && (id & HISTORY_END) != 0; }
+
+    public static <T> int historyEnd(List<T> playing, ToLongFunction<T> id, int current) {
+        for (int i = playing.size() - 1; i > current; i--) {
+            if (historyEnd(id.applyAsLong(playing.get(i)))) return i;
+        }
+        return current;
+    }
+
+    public static <T> int queueEnd(List<T> playing, ToLongFunction<T> id, int current) {
+        int end = historyEnd(playing, id, current);
+        while (end + 1 < playing.size() && manualEntry(id.applyAsLong(playing.get(end + 1)))) end++;
+        return end;
+    }
+
+    public static <T> boolean canReorder(List<T> playing, ToLongFunction<T> id, int current, int from, int to) {
+        if (from < 0 || from >= playing.size() || to < 0 || to >= playing.size()) return false;
+        int end = queueEnd(playing, id, current);
+        return (from <= end) == (to <= end);
+    }
+
+    public static int queueEndSource(int end, int from, int to) {
+        if (from == to || from > end || to > end) return -1;
+        if (to == end) return from;
+        return from == end ? end - 1 : end;
+    }
+
+    public static <T> int upcomingPickPosition(List<T> playing, ToLongFunction<T> id, int current, int selected) {
+        if (current < 0 || selected >= playing.size() || selected <= current || selected - current == 1) return selected;
+        long occurrence = id.applyAsLong(playing.get(selected));
+        return scoped(occurrence) && !manualEntry(occurrence) && selected > historyEnd(playing, id, current)
+                ? current + 1 : selected;
+    }
+
+    public static <T> int promoteUpcomingPick(List<T> playing, ToLongFunction<T> id, int current, int selected) {
+        int position = upcomingPickPosition(playing, id, current, selected);
+        if (position != selected) playing.add(position, playing.remove(selected));
+        return position;
+    }
 
     public static long restoreTrackId(long storedId) { return storedId & ~TAGS; }
 
@@ -50,11 +95,24 @@ public final class QueueOrder {
     /** A negative override lets Oto apply its native repeat-one rules. */
     public static <T> int next(List<T> playing, ToLongFunction<T> id, int current, String repeat, boolean manual) {
         if ("THIS".equals(repeat) && !manual) return -1;
+        int queued = pendingAfterReorder(playing, id, current);
+        if (queued >= 0) return queued;
         int next = following(playing, id, current);
         if (next >= 0 && pending(id.applyAsLong(playing.get(next)))) return next;
         if ("THIS".equals(repeat)) return -1;
         if (next >= 0) return next;
         if (manual || "ALL".equals(repeat)) return following(playing, id, -1);
         return current;
+    }
+
+    public static <T> int pendingAfterReorder(List<T> playing, ToLongFunction<T> id, int current) {
+        int marker = historyEnd(playing, id, -1);
+        if (marker < 0 || current >= playing.size()) return -1;
+        int end = Math.max(current, marker);
+        while (end + 1 < playing.size() && manualEntry(id.applyAsLong(playing.get(end + 1)))) end++;
+        for (int i = 0; i <= end; i++) {
+            if (i != current && pending(id.applyAsLong(playing.get(i)))) return i;
+        }
+        return -1;
     }
 }

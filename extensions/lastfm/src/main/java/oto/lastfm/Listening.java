@@ -17,13 +17,11 @@ public final class Listening {
             this.duration = duration;
         }
 
-        boolean eligible() {
-            return duration > 30_000 && known(artist) && known(title);
-        }
-
-        private static boolean known(String value) {
+        static boolean known(String value) {
             return value != null && !value.trim().isEmpty() && !value.equalsIgnoreCase("<unknown>");
         }
+
+        boolean hasMetadata() { return known(artist) && known(title); }
     }
 
     public static final class Play {
@@ -57,7 +55,12 @@ public final class Listening {
     }
 
     public Play sample(long now, long wallTime, long position, boolean playing) {
-        if (track == null || !track.eligible() || queued) return null;
+        return sample(now, wallTime, position, playing, ScrobbleOptions.DEFAULT);
+    }
+
+    Play sample(long now, long wallTime, long position, boolean playing, ScrobbleOptions options) {
+        if (track == null || track.duration <= 30_000 || track.duration < options.minimumSeconds * 1000L || queued) return null;
+        if (!track.hasMetadata() && (!options.parseTitle || !Track.known(track.title))) return null;
         if (started < 0 && playing && position >= 0) started = wallTime / 1000;
         long elapsed = now - lastTime;
         long advanced = position - lastPosition;
@@ -68,7 +71,7 @@ public final class Listening {
         lastTime = now;
         lastPosition = position;
         wasPlaying = playing && position >= 0;
-        if (played < Math.min((track.duration + 1) / 2, 240_000)) return null;
+        if (played < options.threshold(track.duration)) return null;
         queued = true;
         return new Play(track, started);
     }

@@ -1,6 +1,7 @@
 package oto.lastfm;
 
 import android.app.Service;
+import android.content.Context;
 import android.os.Handler;
 import android.os.SystemClock;
 import java.lang.reflect.Field;
@@ -20,6 +21,8 @@ public final class Playback {
     private final Runnable tick = this::tick;
     private String trackPath;
     private String accountId;
+    private Listening.Track currentTrack;
+    private boolean announced;
     private boolean closed;
 
     public static void attach(Service service) {
@@ -39,6 +42,7 @@ public final class Playback {
         synchronized (playback) {
             playback.closed = true;
             playback.handler.removeCallbacks(playback.tick);
+            playback.manager.clearNowPlaying();
         }
     }
 
@@ -62,6 +66,15 @@ public final class Playback {
         Playback playback = find(service);
         if (playback != null) {
             synchronized (playback) { playback.listening.discontinuity(); }
+        }
+    }
+
+    public static void favorite(Context context, Object song, boolean liked) {
+        try {
+            LastFm manager = LastFm.get(context);
+            if (song != null && manager.options.syncFavorites) manager.favorite(track(song), liked);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Local favorites do not depend on the remote profile.
         }
     }
 
@@ -96,7 +109,10 @@ public final class Playback {
         LastFm.Account account = manager.account;
         String currentAccount = account.linked() && account.enabled ? account.id() : null;
         if (currentAccount == null) {
-            if (accountId != null) listening.start(null);
+            if (accountId != null) {
+                listening.start(null);
+                manager.clearNowPlaying();
+            }
             accountId = trackPath = null;
             return;
         }
@@ -105,17 +121,29 @@ public final class Playback {
         Class<?> type = current.getClass();
         String path = (String) type.getMethod("getPath").invoke(current);
         if (newPlay || !Objects.equals(path, trackPath) || !currentAccount.equals(accountId)) {
-            Listening.Track track = new Listening.Track((String) type.getMethod("getArtistName").invoke(current),
-                    (String) type.getMethod("getTitle").invoke(current),
-                    (String) type.getMethod("getAlbumName").invoke(current),
-                    (String) type.getMethod("getAlbumArtist").invoke(current),
-                    (long) type.getMethod("getDuration").invoke(current));
-            listening.start(track);
+            currentTrack = track(current);
+            listening.start(currentTrack);
+            manager.clearNowPlaying();
+            announced = false;
             accountId = currentAccount;
             trackPath = path;
         }
+        boolean isPlaying = (boolean) playing.invoke(service);
+        int currentPosition = (int) position.invoke(service);
+        ScrobbleOptions options = manager.options;
+        if (!announced && options.nowPlaying && isPlaying && currentPosition >= 0) {
+            announced = true;
+            manager.nowPlaying(accountId, currentTrack);
+        }
         Listening.Play qualified = listening.sample(SystemClock.elapsedRealtime(), System.currentTimeMillis(),
-                (int) position.invoke(service), (boolean) playing.invoke(service));
+                currentPosition, isPlaying, options);
         if (qualified != null) manager.enqueue(accountId, qualified);
+    }
+
+    private static Listening.Track track(Object song) throws ReflectiveOperationException {
+        Class<?> type = song.getClass();
+        return new Listening.Track((String) type.getMethod("getArtistName").invoke(song),
+                (String) type.getMethod("getTitle").invoke(song), (String) type.getMethod("getAlbumName").invoke(song),
+                (String) type.getMethod("getAlbumArtist").invoke(song), (long) type.getMethod("getDuration").invoke(song));
     }
 }

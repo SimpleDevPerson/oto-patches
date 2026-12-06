@@ -62,15 +62,18 @@ public final class LastFmClient {
         return new Session(required(response.name), required(response.key));
     }
 
-    public DeliveryQueue.Result scrobble(String sessionKey, Listening.Play play) throws IOException {
+    public Session mobileSession(String usernameOrEmail, String password) throws IOException {
+        if (!"https".equals(endpoint.getProtocol())) throw new IOException("Last.fm mobile login requires HTTPS");
         TreeMap<String, String> parameters = new TreeMap<>();
-        parameters.put("sk", sessionKey);
-        parameters.put("artist", play.track.artist);
-        parameters.put("track", play.track.title);
+        parameters.put("username", usernameOrEmail);
+        parameters.put("password", password);
+        Response response = request("auth.getMobileSession", parameters, true);
+        return new Session(required(response.name), required(response.key));
+    }
+
+    public DeliveryQueue.Result scrobble(String sessionKey, Listening.Play play) throws IOException {
+        TreeMap<String, String> parameters = listeningParameters(sessionKey, play.track);
         parameters.put("timestamp", Long.toString(play.timestamp));
-        parameters.put("duration", Long.toString(play.track.duration / 1000));
-        putOptional(parameters, "album", play.track.album);
-        putOptional(parameters, "albumArtist", play.track.albumArtist);
         try {
             Response response = request("track.scrobble", parameters, true);
             if (response.accepted == 1) return DeliveryQueue.Result.SENT;
@@ -81,6 +84,39 @@ public final class LastFmClient {
             if (error.code == 11 || error.code == 16 || error.code == 29) return DeliveryQueue.Result.RETRY;
             return DeliveryQueue.Result.DISCARDED;
         }
+    }
+
+    public void nowPlaying(String sessionKey, Listening.Track track) throws IOException {
+        request("track.updateNowPlaying", listeningParameters(sessionKey, track), true);
+    }
+
+    public void favorite(String sessionKey, Listening.Track track, boolean loved) throws IOException {
+        TreeMap<String, String> parameters = trackParameters(track);
+        parameters.put("sk", sessionKey);
+        request(loved ? "track.love" : "track.unlove", parameters, true);
+    }
+
+    public Listening.Track fillAlbum(Listening.Track track) throws IOException {
+        Response response = request("track.getInfo", trackParameters(track), false);
+        if (!Listening.Track.known(response.album)) return track;
+        String albumArtist = Listening.Track.known(track.albumArtist) ? track.albumArtist : response.albumArtist;
+        return new Listening.Track(track.artist, track.title, response.album, albumArtist, track.duration);
+    }
+
+    private static TreeMap<String, String> trackParameters(Listening.Track track) {
+        TreeMap<String, String> parameters = new TreeMap<>();
+        parameters.put("artist", track.artist);
+        parameters.put("track", track.title);
+        return parameters;
+    }
+
+    private static TreeMap<String, String> listeningParameters(String sessionKey, Listening.Track track) {
+        TreeMap<String, String> parameters = trackParameters(track);
+        parameters.put("sk", sessionKey);
+        parameters.put("duration", Long.toString(track.duration / 1000));
+        putOptional(parameters, "album", track.album);
+        putOptional(parameters, "albumArtist", track.albumArtist);
+        return parameters;
     }
 
     private static void putOptional(Map<String, String> values, String name, String value) {
@@ -181,11 +217,15 @@ public final class LastFmClient {
         String token;
         String name;
         String key;
+        String album;
+        String albumArtist;
+        boolean inAlbum;
 
         @Override public void startElement(String uri, String local, String tag, Attributes attributes) {
             text.setLength(0);
             if ("lfm".equals(tag)) ok = "ok".equals(attributes.getValue("status"));
             if ("error".equals(tag)) error = Integer.parseInt(attributes.getValue("code"));
+            if ("album".equals(tag)) inAlbum = true;
             if ("scrobbles".equals(tag)) {
                 accepted = Integer.parseInt(attributes.getValue("accepted"));
                 ignored = Integer.parseInt(attributes.getValue("ignored"));
@@ -201,6 +241,9 @@ public final class LastFmClient {
             if ("token".equals(tag)) token = text.toString().trim();
             if ("name".equals(tag)) name = text.toString().trim();
             if ("key".equals(tag)) key = text.toString().trim();
+            if (inAlbum && "title".equals(tag)) album = text.toString().trim();
+            if (inAlbum && "artist".equals(tag)) albumArtist = text.toString().trim();
+            if ("album".equals(tag)) inAlbum = false;
         }
     }
 }

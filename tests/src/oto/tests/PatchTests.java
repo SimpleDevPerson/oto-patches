@@ -2,12 +2,19 @@ package oto.tests;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.URL;
+import java.net.URLConnection;
 import java.net.URLDecoder;
+import java.net.URLStreamHandler;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,10 +25,13 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import oto.album.TracklistTests;
 import oto.lastfm.DeliveryQueue;
 import oto.lastfm.LastFmClient;
 import oto.lastfm.Listening;
+import oto.lastfm.ScrobblePrefsTests;
 import oto.queue.QueueOrder;
+import oto.queue.QueueSections;
 
 public final class PatchTests {
     private static int assertions;
@@ -32,9 +42,16 @@ public final class PatchTests {
 
     public static void main(String[] args) throws Exception {
         priorityQueue();
+        queueReorder();
+        upcomingPick();
+        queueSections();
+        rewindQueue();
         listening();
         lastFm();
-        System.out.println("PASS: " + assertions + " checks (queue order, playback time, Last.fm HTTP/auth/outbox)");
+        mobileLogin();
+        assertions += ScrobblePrefsTests.run();
+        assertions += TracklistTests.run();
+        System.out.println("PASS: " + assertions + " checks (queue, Last.fm, album tracklists)");
     }
 
     private static void priorityQueue() {
@@ -87,8 +104,145 @@ public final class PatchTests {
         return QueueOrder.next(playing, Long::longValue, position, repeat, manual);
     }
 
+    private static void queueReorder() {
+        long a = SHUFFLE | 1, b = MANUAL | QueueOrder.PLAYED | 2, c = SHUFFLE | 3;
+        long x = MANUAL | 4, y = MANUAL | 5, d = SHUFFLE | 6, e = SHUFFLE | 7;
+        ArrayList<Long> playing = new ArrayList<>(List.of(a, b, c, x, y, d, e));
+        int current = 2;
+
+        eq(true, QueueOrder.canReorder(playing, Long::longValue, current, 0, 0));
+        eq(true, QueueOrder.canReorder(playing, Long::longValue, current, 0, 1));
+        playing.add(1, playing.remove(0));
+        eq(c, playing.get(current));
+        eq(a, playing.get(current - 1));
+
+        eq(true, QueueOrder.canReorder(playing, Long::longValue, current, 3, 3));
+        eq(true, QueueOrder.canReorder(playing, Long::longValue, current, 4, 3));
+        playing.add(3, playing.remove(4));
+        eq(y, playing.get(next(playing, current, "NONE", true)));
+        eq(QueueSections.MANUAL, QueueSections.forTimeline(playing, Long::longValue, current).before(b));
+        eq(QueueSections.UPCOMING, QueueSections.forTimeline(playing, Long::longValue, current).before(d));
+
+        eq(true, QueueOrder.canReorder(playing, Long::longValue, current, 2, 2));
+        eq(true, QueueOrder.canReorder(playing, Long::longValue, current, 1, 2));
+        eq(true, QueueOrder.canReorder(playing, Long::longValue, current, 1, 3));
+        eq(true, QueueOrder.canReorder(playing, Long::longValue, current, 3, 1));
+        eq(false, QueueOrder.canReorder(playing, Long::longValue, current, 4, 5));
+        eq(true, QueueOrder.canReorder(playing, Long::longValue, current, 5, 6));
+        eq(false, QueueOrder.canReorder(playing, Long::longValue, current, -1, 1));
+        eq(false, QueueOrder.canReorder(playing, Long::longValue, current, 4, 7));
+
+        int boundary = QueueOrder.queueEnd(playing, Long::longValue, current);
+        eq(4, boundary);
+        eq(-1, QueueOrder.queueEndSource(boundary, 5, 6));
+        int boundarySource = QueueOrder.queueEndSource(boundary, current, 4);
+        eq(current, boundarySource);
+        playing.set(boundarySource, playing.get(boundarySource) | QueueOrder.HISTORY_END);
+        playing.add(4, playing.remove(current));
+        current = 4;
+        eq(c, playing.get(current) & ~QueueOrder.HISTORY_END);
+        eq(y, playing.get(next(playing, current, "NONE", true)));
+        playing.add(5, playing.remove(6));
+        eq(QueueSections.UPCOMING, QueueSections.forTimeline(playing, Long::longValue, current).before(e));
+    }
+
+    private static void upcomingPick() {
+        long a = SHUFFLE | 1, b = SHUFFLE | 2, c = SHUFFLE | 3, d = SHUFFLE | 4;
+        ArrayList<Long> playing = new ArrayList<>(List.of(a, b, c, d));
+        eq(1, QueueOrder.upcomingPickPosition(playing, Long::longValue, 0, 3));
+        eq(List.of(a, b, c, d), playing);
+        int current = QueueOrder.promoteUpcomingPick(playing, Long::longValue, 0, 3);
+        eq(1, current);
+        eq(List.of(a, d, b, c), playing);
+        eq(b, playing.get(next(playing, current, "NONE", false)));
+        QueueSections sections = QueueSections.forTimeline(playing, Long::longValue, current);
+        eq(QueueSections.MANUAL, sections.before(a));
+        eq(0, sections.before(d));
+        eq(QueueSections.UPCOMING, sections.before(b));
+
+        long x = MANUAL | 5, y = MANUAL | 6;
+        playing = new ArrayList<>(List.of(a, x, y, b, c, d));
+        current = QueueOrder.promoteUpcomingPick(playing, Long::longValue, 0, 4);
+        eq(1, current);
+        eq(List.of(a, c, x, y, b, d), playing);
+        eq(x, playing.get(next(playing, current, "NONE", true)));
+        eq(3, QueueOrder.upcomingPickPosition(playing, Long::longValue, current, 3));
+        eq(2, QueueOrder.upcomingPickPosition(playing, Long::longValue, current, 2));
+        eq(0, QueueOrder.upcomingPickPosition(playing, Long::longValue, current, 0));
+        eq(-1, QueueOrder.upcomingPickPosition(playing, Long::longValue, current, -1));
+        eq(6, QueueOrder.upcomingPickPosition(playing, Long::longValue, current, 6));
+        eq(List.of(a, c, x, y, b, d), playing);
+    }
+
+    private static void queueSections() {
+        long a = SHUFFLE | 1, b = SHUFFLE | 2, c = SHUFFLE | 3;
+        long x = MANUAL | 4, y = MANUAL | 5;
+        QueueSections sections = QueueSections.forTimeline(List.of(a, b, c), Long::longValue, 0);
+        eq(QueueSections.MANUAL, sections.before(a));
+        eq(QueueSections.UPCOMING, sections.before(b));
+        eq(0, sections.before(c));
+
+        sections = QueueSections.forTimeline(List.of(a, x, y, b, c), Long::longValue, 0);
+        eq(QueueSections.MANUAL, sections.before(a));
+        eq(0, sections.before(x));
+        eq(0, sections.before(y));
+        eq(QueueSections.UPCOMING, sections.before(b));
+        eq(0, sections.after(c));
+
+        long playedX = x | QueueOrder.PLAYED;
+        long playedY = y | QueueOrder.PLAYED;
+        eq(sections, QueueSections.forTimeline(List.of(a, playedX, y, b, c), Long::longValue, 1));
+        eq(sections, QueueSections.forTimeline(List.of(a, playedX, playedY, b, c), Long::longValue, 2));
+        eq(sections, QueueSections.forTimeline(List.of(a, playedX, playedY, b, c), Long::longValue, 0));
+
+        sections = QueueSections.forTimeline(List.of(a, playedX, playedY, b, c), Long::longValue, 3);
+        eq(QueueSections.MANUAL, sections.before(a));
+        eq(0, sections.before(b));
+        eq(QueueSections.UPCOMING, sections.before(c));
+
+        sections = QueueSections.forTimeline(List.of(a, playedX, y), Long::longValue, 1);
+        eq(QueueSections.MANUAL, sections.before(a));
+        eq(0, sections.before(y));
+        eq(QueueSections.UPCOMING_EMPTY, sections.after(y));
+        eq(0, sections.before(playedX));
+
+        sections = QueueSections.forTimeline(List.of(a, b, c), Long::longValue, 2);
+        eq(QueueSections.MANUAL, sections.before(a));
+        eq(0, sections.before(c));
+        eq(QueueSections.UPCOMING_EMPTY, sections.after(c));
+        eq(0, sections.after(-1));
+
+        sections = QueueSections.forTimeline(List.of(a, b), Long::longValue, -1);
+        eq(QueueSections.MANUAL_EMPTY | QueueSections.UPCOMING, sections.before(a));
+    }
+
     private static void add(ArrayList<Long> playing, int position, int requested, Long... songs) {
         playing.addAll(QueueOrder.insert(playing, Long::longValue, position, requested), List.of(songs));
+    }
+
+    private static void rewindQueue() {
+        long a = SHUFFLE | 1, b = SHUFFLE | 2, c = SHUFFLE | 3, d = SHUFFLE | 4;
+        long x = MANUAL | 5, y = MANUAL | 6;
+        long markedC = c | QueueOrder.HISTORY_END;
+        List<Long> playing = List.of(a, b, markedC, x, d);
+        QueueSections sections = QueueSections.forTimeline(playing, Long::longValue, 0);
+        eq(QueueSections.MANUAL, sections.before(a));
+        eq(0, sections.before(b));
+        eq(0, sections.before(markedC));
+        eq(0, sections.before(x));
+        eq(QueueSections.UPCOMING, sections.before(d));
+        eq(2, QueueOrder.upcomingPickPosition(playing, Long::longValue, 0, 2));
+        eq(1, QueueOrder.upcomingPickPosition(playing, Long::longValue, 0, 4));
+        eq(3, next(playing, 0, "NONE", true));
+        ArrayList<Long> extended = new ArrayList<>(playing);
+        add(extended, 0, -1, y);
+        eq(List.of(a, b, markedC, x, y, d), extended);
+        eq(1, next(List.of(a, b, markedC, d), 0, "NONE", false));
+        eq(QueueSections.UPCOMING, QueueSections.forTimeline(List.of(a, b, c, d), Long::longValue, 0).before(b));
+        long stored = QueueOrder.storeTrackId(42L, markedC);
+        eq(42L, QueueOrder.restoreTrackId(stored));
+        eq(SHUFFLE | QueueOrder.HISTORY_END | 23, QueueOrder.restoreOccurrenceId(stored, 23));
+        eq(false, QueueOrder.consumed(markedC));
     }
 
     private static void listening() {
@@ -147,6 +301,12 @@ public final class PatchTests {
             LastFmClient.Session session = client.session("token-test");
             eq("test-user", session.name);
             eq("test-session", session.key);
+            client.nowPlaying(session.key, TRACK);
+            client.favorite(session.key, TRACK, true);
+            client.favorite(session.key, TRACK, false);
+            Listening.Track info = client.fillAlbum(new Listening.Track(TRACK.artist, TRACK.title, "", null, TRACK.duration));
+            eq("Album trovato", info.album);
+            eq("Artista album", info.albumArtist);
             Listening.Play play = new Listening.Play(TRACK, START / 1000);
             FileStore store = new FileStore(file);
             store.write(new DeliveryQueue.Entry("1", "account-a", play));
@@ -177,15 +337,51 @@ public final class PatchTests {
         }
     }
 
+    private static void mobileLogin() throws Exception {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        AtomicReference<String> requestMethod = new AtomicReference<>();
+        URL endpoint = new URL(null, "https://lastfm.invalid/2.0/", new URLStreamHandler() {
+            @Override protected URLConnection openConnection(URL url) {
+                return new HttpURLConnection(url) {
+                    @Override public void connect() {}
+                    @Override public void disconnect() {}
+                    @Override public boolean usingProxy() { return false; }
+                    @Override public OutputStream getOutputStream() {
+                        requestMethod.set(getRequestMethod());
+                        return body;
+                    }
+                    @Override public int getResponseCode() { return 200; }
+                    @Override public InputStream getInputStream() {
+                        String session = "<lfm status=\"ok\"><session><name>test-user</name><key>test-session</key></session></lfm>";
+                        return new ByteArrayInputStream(session.getBytes(StandardCharsets.UTF_8));
+                    }
+                };
+            }
+        });
+        LastFmClient client = new LastFmClient(endpoint, "fake-key", "fake-secret");
+        LastFmClient.Session session = client.mobileSession("test@example.invalid", "p@ss +&é");
+        eq("POST", requestMethod.get());
+        Map<String, String> fields = fields(body.toString(StandardCharsets.UTF_8));
+        String signature = fields.remove("api_sig");
+        eq(Map.of("method", "auth.getMobileSession", "api_key", "fake-key",
+                "username", "test@example.invalid", "password", "p@ss +&é"), fields);
+        eq(LastFmClient.signature(fields, "fake-secret"), signature);
+        eq("test-user", session.name);
+        eq("test-session", session.key);
+        try {
+            new LastFmClient(new URL("http://lastfm.invalid/2.0/"), "fake-key", "fake-secret")
+                    .mobileSession("test-user", "fake-password");
+            throw new AssertionError("Expected HTTP mobile login to be rejected");
+        } catch (IOException error) {
+            eq("Last.fm mobile login requires HTTPS", error.getMessage());
+        }
+    }
+
     private static void reply(HttpExchange exchange, AtomicInteger posts) throws IOException {
         boolean post = "POST".equals(exchange.getRequestMethod());
         String encoded = post ? new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)
                 : exchange.getRequestURI().getRawQuery();
-        Map<String, String> fields = new TreeMap<>();
-        for (String part : encoded.split("&")) {
-            String[] pair = part.split("=", 2);
-            fields.put(pair[0], URLDecoder.decode(pair[1], StandardCharsets.UTF_8));
-        }
+        Map<String, String> fields = fields(encoded);
         String signature = fields.remove("api_sig");
         if (!LastFmClient.signature(fields, "fake-secret").equals(signature)) throw new AssertionError("Invalid API signature");
         String method = fields.get("method");
@@ -195,6 +391,13 @@ public final class PatchTests {
         } else if ("auth.getSession".equals(method)) {
             if (post || !"token-test".equals(fields.get("token"))) throw new AssertionError("Token exchange");
             respond(exchange, 200, "<lfm status=\"ok\"><session><name>test-user</name><key>test-session</key></session></lfm>");
+        } else if ("track.updateNowPlaying".equals(method) || "track.love".equals(method) || "track.unlove".equals(method)) {
+            if (!post || !"test-session".equals(fields.get("sk")) || !"A+B".equals(fields.get("track"))
+                    || fields.containsKey("timestamp")) throw new AssertionError("Now Playing or favorite payload");
+            respond(exchange, 200, "<lfm status=\"ok\"/>");
+        } else if ("track.getInfo".equals(method)) {
+            if (post || !"A+B".equals(fields.get("track")) || fields.containsKey("sk")) throw new AssertionError("Album lookup payload");
+            respond(exchange, 200, "<lfm status=\"ok\"><track><album><artist>Artista album</artist><title>Album trovato</title></album></track></lfm>");
         } else {
             if (!post || !"track.scrobble".equals(method) || !"test-session".equals(fields.get("sk"))
                     || !"Björk & friends".equals(fields.get("artist")) || !"A+B".equals(fields.get("track"))
@@ -207,6 +410,15 @@ public final class PatchTests {
                 default: respond(exchange, 200, "<lfm status=\"ok\"><scrobbles accepted=\"0\" ignored=\"1\"/></lfm>");
             }
         }
+    }
+
+    private static Map<String, String> fields(String encoded) {
+        Map<String, String> fields = new TreeMap<>();
+        for (String part : encoded.split("&")) {
+            String[] pair = part.split("=", 2);
+            fields.put(pair[0], URLDecoder.decode(pair[1], StandardCharsets.UTF_8));
+        }
+        return fields;
     }
 
     private static void respond(HttpExchange exchange, int status, String body) throws IOException {

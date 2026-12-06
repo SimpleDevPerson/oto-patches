@@ -50,12 +50,14 @@ val compilePatches = tasks.register<JavaExec>("compilePatches") {
     }
 }
 
-fun registerDex(name: String, input: Provider<Directory>, dependency: TaskProvider<out Task>, library: Provider<File>) =
+fun registerDex(name: String, input: Provider<Directory>, dependency: TaskProvider<out Task>, library: Provider<File>,
+    additionalClasspath: Provider<Directory>? = null) =
     tasks.register<JavaExec>(name) {
         dependsOn(dependency)
         val classes = input.map { it.asFileTree.matching { include("**/*.class") } }
         val output = layout.buildDirectory.dir("dex/$name")
         inputs.files(classes, r8Jar, library)
+        additionalClasspath?.let { inputs.dir(it) }
         outputs.dir(output)
         classpath = files(r8Jar)
         mainClass = "com.android.tools.r8.D8"
@@ -63,6 +65,7 @@ fun registerDex(name: String, input: Provider<Directory>, dependency: TaskProvid
             output.get().asFile.mkdirs()
             args("--release", "--min-api", "28", "--lib", library.get().path, "--output", output.get().asFile.path)
             if (name == "dexPatches") args("--classpath", desktopJar.get().path)
+            additionalClasspath?.let { args("--classpath", it.get().asFile.path) }
             args(classes.get().files.sorted().map { it.path })
         }
     }
@@ -79,12 +82,20 @@ val bundle = tasks.register<Jar>("bundle") {
     from("LICENSE", "NOTICE")
     manifest.attributes(mapOf(
         "Name" to "Oto Music Patches", "Version" to project.version,
-        "Description" to "Coda prioritaria e Scrobbling Last.fm", "License" to "GPL-3.0",
+        "Description" to "Coda prioritaria, Scrobbling Last.fm, Brani mancanti negli album e Copertine per Collegamento al telefono", "License" to "GPL-3.0",
         "Patcher-Version" to patcherVersion,
     ))
 }
 
-val extensionNames = listOf("queue", "lastfm")
+val extensionNames = listOf("queue", "lastfm", "album", "artwork")
+val compileAlbumStubs = tasks.register<JavaCompile>("compileAlbumStubs") {
+    source = fileTree("extensions/album/src/stubs/java") { include("**/*.java") }
+    classpath = files(androidJar)
+    sourceCompatibility = "11"
+    targetCompatibility = "11"
+    options.release = 11
+    destinationDirectory = layout.buildDirectory.dir("classes/album-stubs")
+}
 for (extension in extensionNames) {
     val classes = layout.buildDirectory.dir("classes/$extension")
     val compile = tasks.register<JavaCompile>("compile${extension.replaceFirstChar { it.uppercase() }}") {
@@ -95,8 +106,10 @@ for (extension in extensionNames) {
         options.release = 11
         options.encoding = "UTF-8"
         destinationDirectory = classes
+        if (extension == "album") classpath += files(compileAlbumStubs.flatMap { it.destinationDirectory })
     }
-    val dex = registerDex("dex_$extension", classes, compile, androidJar)
+    val stubs = if (extension == "album") compileAlbumStubs.flatMap { it.destinationDirectory } else null
+    val dex = registerDex("dex_$extension", classes, compile, androidJar, stubs)
     bundle.configure {
         dependsOn(dex)
         from(dex) {
@@ -110,7 +123,7 @@ for (extension in extensionNames) {
 val compileTests = tasks.register<JavaCompile>("compileTests") {
     source = fileTree("tests/src") { include("**/*.java") }
     classpath = files(extensionNames.map { layout.buildDirectory.dir("classes/$it") })
-    dependsOn("compileQueue", "compileLastfm")
+    dependsOn(extensionNames.map { "compile${it.replaceFirstChar { c -> c.uppercase() }}" })
     sourceCompatibility = "11"
     targetCompatibility = "11"
     options.release = 11

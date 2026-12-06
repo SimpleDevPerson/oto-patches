@@ -43,6 +43,8 @@ final class LastFm {
     final ScheduledExecutorService network = Executors.newSingleThreadScheduledExecutor();
     private final AndroidStore store;
     volatile Account account = new Account("", "", "", "", false);
+    volatile ScrobbleOptions options;
+    private volatile Listening.Track latestNowPlaying;
     private ScheduledFuture<?> delivery;
     private long retry = 15;
 
@@ -53,6 +55,7 @@ final class LastFm {
 
     private LastFm(Context context) {
         store = new AndroidStore(context);
+        options = store.options();
         database.execute(() -> {
             try {
                 JSONObject saved = store.load();
@@ -88,7 +91,49 @@ final class LastFm {
     }
 
     void enqueue(String accountId, Listening.Play play) {
-        database.execute(() -> persist(accountId, play));
+        ScrobbleOptions activeOptions = options;
+        database.execute(() -> {
+            Listening.Track metadata = activeOptions.metadata(play.track);
+            if (metadata.hasMetadata()) persist(accountId, new Listening.Play(metadata, play.timestamp));
+        });
+    }
+
+    synchronized void setOption(String name, Object value) {
+        store.setOption(name, value);
+        options = store.options();
+    }
+
+    void clearNowPlaying() { latestNowPlaying = null; }
+
+    void nowPlaying(String accountId, Listening.Track track) {
+        Account active = account;
+        ScrobbleOptions activeOptions = options;
+        latestNowPlaying = track;
+        network.execute(() -> {
+            if (active != account || !active.linked() || !active.enabled || !accountId.equals(active.id())
+                    || !options.nowPlaying || latestNowPlaying != track) return;
+            try {
+                Listening.Track metadata = activeOptions.metadata(track);
+                if (metadata.hasMetadata()) active.client().nowPlaying(active.session, metadata);
+            } catch (Exception ignored) {
+                // Now Playing is transient and should not be retried after the track has changed.
+            }
+        });
+    }
+
+    void favorite(Listening.Track track, boolean liked) {
+        Account active = account;
+        ScrobbleOptions activeOptions = options;
+        if (!active.linked() || !activeOptions.syncFavorites) return;
+        network.execute(() -> {
+            if (active != account || !options.syncFavorites) return;
+            try {
+                Listening.Track metadata = activeOptions.metadata(track);
+                if (metadata.hasMetadata()) active.client().favorite(active.session, metadata, liked);
+            } catch (Exception ignored) {
+                // Favorite sync is independent of the persistent scrobble queue.
+            }
+        });
     }
 
     private void persist(String accountId, Listening.Play play) {
@@ -116,8 +161,19 @@ final class LastFm {
                 return;
             }
             LastFmClient client = active.client();
-            DeliveryQueue.Result result = new DeliveryQueue(store).sendFirst(active.id(), play ->
-                    active == account ? client.scrobble(active.session, play) : DeliveryQueue.Result.RETRY);
+            DeliveryQueue.Result result = new DeliveryQueue(store).sendFirst(active.id(), play -> {
+                if (active != account) return DeliveryQueue.Result.RETRY;
+                Listening.Track track = play.track;
+                if (options.fillAlbum && !Listening.Track.known(track.album)) {
+                    try {
+                        track = client.fillAlbum(track);
+                    } catch (Exception ignored) {
+                        // Missing album details do not prevent delivery of otherwise valid metadata.
+                    }
+                }
+                return active == account ? client.scrobble(active.session, new Listening.Play(track, play.timestamp))
+                        : DeliveryQueue.Result.RETRY;
+            });
             if (account != active) return;
             if (result == DeliveryQueue.Result.REAUTHENTICATE) {
                 database.execute(() -> {

@@ -4,8 +4,9 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.removeInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
-import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.util.smali.ExternalLabel
 
 private const val EXT = "Loto/queue/QueueRuntime;"
@@ -18,13 +19,25 @@ private const val RESTORER = "Lo⃮;"
 private const val SYSTEM_PLAYER = "Lι͟;"
 private const val QUEUE_ADAPTER = "Lo⃑;"
 private const val QUEUE_HOLDER = "Lo⃐;"
-private const val ACTIVE_ROW = "Lοⷡ;"
+private const val DRAG_CALLBACK = "Lіַ;"
+private const val DRAG_START = "$DRAG_CALLBACK->ă:I"
+private const val RECYCLER = "Landroidx/recyclerview/widget/RecyclerView;"
+private const val SECTIONS_VIEW = "Loto/queue/QueueSectionView;"
+private const val SHEET = "Lo⃔;"
+private const val SHEET_SLIDE = "$SHEET->a̖(F)V"
+private const val SHEET_SCROLL_TO_CURRENT = "$SHEET->â(Z)V"
+private const val SCROLL_TO_OFFSET = "Landroidx/recyclerview/widget/LinearLayoutManager;->a֔(II)V"
+private const val INSETS_DIRTY = "Lо̧;->a̅:Z"
+private const val SUPER_DRAW = "Landroid/view/View;->draw(Landroid/graphics/Canvas;)V"
 private const val SET_NEXT_PLAYER = "Landroid/media/MediaPlayer;->setNextMediaPlayer(Landroid/media/MediaPlayer;)V"
 private const val ARMED_SONG = "Lϲ͓;->a̅:$SONG"
 private const val SHUFFLE = "$HELPER->a̛(ILjava/util/List;)V"
 private const val SELECT = "$SERVICE->a̜(Ljava/lang/Boolean;)Z"
+private const val SELECT_INDEX = "$SERVICE->a̦(${SERVICE}IZI)V"
+private const val CURRENT_SONG = "$SERVICE->a̋()$SONG"
+private const val SELECTION_REASON = "$SERVICE->a̲:Lpͮ;"
 private const val STATE_FIELD = "$STATE->a̅:I"
-private const val EDIT = "$EXT->canEdit(II)Z"
+private const val REMOVE_ROW = "Ljava/util/ArrayList;->remove(I)Ljava/lang/Object;"
 
 @Suppress("unused")
 val priorityQueuePatch = patch(
@@ -36,6 +49,25 @@ val priorityQueuePatch = patch(
     extendWith("extensions/queue.mpe")
     execute {
         verifyTarget()
+        resourceXml("res/a3/c5.xml").use { layout ->
+            val sheet = layout.root
+            if (sheet.tag != "com.piyush.music.fragments.player.QueueSheet" ||
+                sheet.attribute("android:tag") != "layout/fragment_queue_0"
+            ) throw PatchException("Layout coda: atteso fragment_queue_0 in res/a3/c5.xml")
+            val header = sheet.children("FrameLayout").singleOrNull()
+                ?: throw PatchException("Layout coda: atteso un solo contenitore per il titolo")
+            val title = header.children("TextView").singleOrNull()
+                ?: throw PatchException("Layout coda: atteso un solo titolo nativo")
+            val divider = header.children("com.google.android.material.divider.MaterialDivider").singleOrNull()
+                ?: throw PatchException("Layout coda: atteso un solo separatore nativo")
+            val list = sheet.children("com.piyush.music.widget.FadingEdgeRecyclerView").singleOrNull()
+                ?: throw PatchException("Layout coda: attesa una sola lista dei brani")
+            title.setAttribute("android:visibility", "gone")
+            divider.setAttribute("android:visibility", "gone")
+            // Leave room for the original 4 dp drag handle and its 10 dp top margin.
+            header.setAttribute("android:layout_height", "24dp")
+            list.setAttribute("android:layout_marginTop", "24dp")
+        }
         val create = method("avvio coda", SERVICE, "onCreate()V", "queueState", "PlaybackHandler")
         val destroy = method("arresto coda", SERVICE, "onDestroy()V", "$SERVICE->a̛()V")
         val explicit = method("comando casuale", COMMANDS, "a̋(ILjava/lang/String;Ljava/util/List;)V",
@@ -53,9 +85,13 @@ val priorityQueuePatch = patch(
         val post = method("comandi in attesa", SERVICE, "ḁ(IZLpͮ;)V",
             "Landroid/os/Handler;->removeMessages(I)V", "Landroid/os/Handler;->obtainMessage(IIILjava/lang/Object;)Landroid/os/Message;")
         val transition = method("transizioni player", HANDLER, "handleMessage(Landroid/os/Message;)V",
-            "Landroid/os/Message;->arg1:I", "$SERVICE->a̓:I", "Lpͮ;->AUTOPLAY:Lpͮ;", "com.piyush.music.metachanged")
+            "Landroid/os/Message;->arg1:I", "$SERVICE->a̓:I", "Lpͮ;->AUTOPLAY:Lpͮ;", "com.piyush.music.metachanged",
+            "Lpͮ;->USER_PICK:Lpͮ;", SELECTION_REASON, SELECT_INDEX)
+        method("selezione differita del player", "Lϲⷤ;", "run()V", SELECTION_REASON, SELECT_INDEX)
         val select = method("impostazione sorgente", SERVICE, "a̦(${SERVICE}IZI)V", STATE_FIELD, SELECT,
             "com.piyush.music.metachanged")
+        val prepareSelection = method("preparazione del brano scelto", SERVICE, "a̜(Ljava/lang/Boolean;)Z",
+            CURRENT_SONG, "Lo̤;->a̚(Lo̤;${SONG}Ljava/lang/Boolean;I)Z")
         val preload = method("precaricamento", SERVICE, "ą()V",
             "$HELPER->a̖(Z)I", "Lo̤;->å($SONG)V", "$SERVICE->a̓:I")
         val crossfade = method("inizio crossfade", "Lϲ͓;", "à(J)V", ARMED_SONG, "Lс֫;->a̝()V")
@@ -64,7 +100,9 @@ val priorityQueuePatch = patch(
         val playSystem = method("passaggio MediaPlayer", SYSTEM_PLAYER, "onCompletion(Landroid/media/MediaPlayer;)V",
             "$SYSTEM_PLAYER->à(Landroid/media/MediaPlayer;)V", "Leܵ;->á:Leܵ;")
         val playFfmpeg = method("passaggio gapless FFmpeg", "Lе͛;", "a̐(Lj̉;I)V", ARMED_SONG, "Lϲ͑;->ARMED_PLAYLIST:Lϲ͑;")
-        val move = method("riordino manuale", COMMANDS, "å(II)V", STATE_FIELD, "com.piyush.music.queuechanged")
+        val move = method("riordino coda", COMMANDS, "å(II)V", STATE_FIELD, REMOVE_ROW, "com.piyush.music.queuechanged")
+        val drag = method("destinazione trascinamento coda", DRAG_CALLBACK, "ǎ(Lо̸;Lо̸;)Z",
+            DRAG_START, "Lо̸;->a̅()I", "Lіֺ;->á(II)V")
         val remove = method("rimozione manuale", COMMANDS, "ȁ(I)V", "$STATE->ã(I)V", "com.piyush.music.queuechanged")
         val toggle = method("cambio modalità casuale", SERVICE, "a̴()V", "$STATE->ā()V", "com.piyush.music.queuechanged")
         val encode = method("serializzazione coda", "Lo⃜;", "á(Ljava/util/List;)Ljava/lang/String;",
@@ -76,8 +114,19 @@ val priorityQueuePatch = patch(
             "$STATE->ã:Ljava/util/ArrayList;", "$STATE->ā:Ljava/util/ArrayList;", STATE_FIELD)
         val row = method("riga coda", QUEUE_ADAPTER, "a̕(Lо̸;Ljava/lang/Object;ILjava/util/List;)V",
             "$QUEUE_HOLDER->a̞(${ROW}Lо֜;)V", "$QUEUE_HOLDER->a̟()Landroid/widget/TextView;")
-        val activeRow = method("aggiornamento riga coda", ACTIVE_ROW, "a̚(JLjava/lang/Boolean;)V",
-            "$ACTIVE_ROW->a̛(J)Z", "Lοّ;->a̔:Lpܼ;")
+        val queueList = method("lista coda", QUEUE_ADAPTER, "<init>(Ljܼ;Lo߽;${RECYCLER}Lјܱ;Lо֜;)V",
+            "Lіֵ;->ä(${RECYCLER})V", "$QUEUE_ADAPTER->a̝:Lіֵ;")
+        val snapshot = method("sezioni dello stato coda", STATE, "à()$SNAPSHOT",
+            "$STATE->ã:Ljava/util/ArrayList;", STATE_FIELD)
+        val offset = method("spazio intestazioni coda", RECYCLER, "a̫(Landroid/view/View;)Landroid/graphics/Rect;",
+            "Lо̤;->a̅(Landroid/graphics/Rect;Landroid/view/View;${RECYCLER})V", INSETS_DIRTY)
+        val draw = method("disegno intestazioni coda", RECYCLER, "draw(Landroid/graphics/Canvas;)V",
+            SUPER_DRAW, "Lо̤;->ȧ(Landroid/graphics/Canvas;${RECYCLER})V")
+        method("invalidazione spazio intestazioni", RECYCLER, "a̰()V", INSETS_DIRTY)
+        val expandSheet = method("apertura pannello coda", SHEET, "ǎ(Landroid/view/View;I)V",
+            SHEET_SLIDE, SHEET_SCROLL_TO_CURRENT, "Lј֤;->ā()V")
+        val scrollSheet = method("posizione iniziale pannello coda", SHEET, "â(Z)V",
+            SCROLL_TO_OFFSET, "Ljި;->a̅()I")
 
         create.addInstruction(create.uniqueReturn("avvio coda"), "invoke-static/range {p0 .. p0}, $EXT->attach(Landroid/app/Service;)V")
         destroy.addInstruction(0, "invoke-static/range {p0 .. p0}, $EXT->detach(Landroid/app/Service;)V")
@@ -128,10 +177,19 @@ val priorityQueuePatch = patch(
         """)
         val handoffCursor = transition.reference("commit di un precaricamento", STATE_FIELD, 3, 4)
         transition.addInstruction(handoffCursor + 1, "invoke-static {v3}, $EXT->consume(Ljava/lang/Object;)Z")
-        select.addInstruction(select.reference("scrittura cursore", STATE_FIELD),
-            "invoke-static {v3}, $EXT->beginSelection(Ljava/lang/Object;)V")
+        transition.addInstruction(handoffCursor, "invoke-static {v3, p1}, $EXT->beforeHandoff(Ljava/lang/Object;I)V")
+        select.addInstructions(select.reference("scrittura cursore", STATE_FIELD), """
+            invoke-static {p0, v3, p1}, $EXT->beginSelection(Landroid/app/Service;Ljava/lang/Object;I)I
+            move-result p1
+        """)
+        prepareSelection.addInstructions(prepareSelection.reference("brano da preparare", CURRENT_SONG) + 2, """
+            invoke-static {v2}, $EXT->selectionSong(Ljava/lang/Object;)Ljava/lang/Object;
+            move-result-object v2
+            check-cast v2, $SONG
+        """)
         val preparedSelection = select.reference("risultato nuovo brano", SELECT)
-        select.addInstruction(preparedSelection + 2, "invoke-static {p1}, $EXT->settleSelection(Z)V")
+        select.addInstruction(preparedSelection + 2,
+            "invoke-static {p0, p1}, $EXT->settleSelection(Landroid/app/Service;Z)V")
         preload.addInstruction(preload.reference("sorgente da precaricare", "Lo̤;->å($SONG)V", 1, 2),
             "invoke-static {p0, v0, v2}, $EXT->recordPreload(Landroid/app/Service;ILjava/lang/Object;)V")
         armSystem.addInstruction(armSystem.reference("MediaPlayer già preparato", SET_NEXT_PLAYER, 1, 2),
@@ -150,8 +208,32 @@ val priorityQueuePatch = patch(
             if-nez v0, :original
             return-void
         """, ExternalLabel("original", crossfade.implementation!!.instructions.first()))
-        move.guardEdit("p0, p1")
-        remove.guardEdit("p0, p0")
+        drag.addInstructions(drag.reference("origine trascinamento", DRAG_START, 0, 2), """
+            instance-of v2, p1, $QUEUE_HOLDER
+            if-eqz v2, :continue_drag
+            invoke-static {v0, v1}, $EXT->canReorder(II)Z
+            move-result v2
+            if-nez v2, :continue_drag
+            return v2
+            :continue_drag
+            nop
+        """)
+        val cancelMove = move.implementation!!.instructions.size
+        move.addInstructions(cancelMove, """
+            monitor-exit v1
+            return-void
+        """)
+        move.addInstructions(move.reference("spostamento nella coda in riproduzione", REMOVE_ROW, 0, 2), """
+            invoke-static {v2, p0, p1}, $EXT->prepareReorder(Ljava/lang/Object;II)Z
+            move-result v5
+            if-eqz v5, :cancel_move
+        """, ExternalLabel("cancel_move", move.implementation!!.instructions[cancelMove]))
+        remove.addInstructions(0, """
+            invoke-static {p0}, $EXT->canRemove(I)Z
+            move-result v0
+            if-nez v0, :original
+            return-void
+        """, ExternalLabel("original", remove.implementation!!.instructions.first()))
         toggle.addInstruction(0, "invoke-static/range {p0 .. p0}, $EXT->leaveScope(Landroid/app/Service;)V")
         val songId = encode.reference("id persistito", "$SONG->getId()J")
         encode.removeInstruction(songId)
@@ -166,21 +248,32 @@ val priorityQueuePatch = patch(
         """)
         val restoredIndex = restore.reference("cursore ripristinato", STATE_FIELD)
         restore.addInstruction(restoredIndex + 1, "invoke-static {v3}, $EXT->relink(Ljava/lang/Object;)V")
-        row.addInstruction(row.reference("numero riga coda", "$QUEUE_HOLDER->a̟()Landroid/widget/TextView;"),
-            "invoke-static {p1, p3}, $EXT->decorate(Ljava/lang/Object;I)V")
-        activeRow.addInstructions(0, """
-            instance-of v0, p0, $QUEUE_HOLDER
-            if-eqz v0, :original
-            invoke-static {p0}, $EXT->decorateCurrent(Ljava/lang/Object;)V
-        """, ExternalLabel("original", activeRow.implementation!!.instructions.first()))
+        row.addInstructions(row.reference("numero riga coda", "$QUEUE_HOLDER->a̟()Landroid/widget/TextView;"), """
+            iget-object v0, p1, Lо̸;->à:Landroid/view/View;
+            invoke-static {p1, v0}, $EXT->bindRow(Ljava/lang/Object;Landroid/view/View;)V
+        """)
+        snapshot.addInstruction(0, "invoke-static {p0}, $EXT->updateSections(Ljava/lang/Object;)V")
+        queueList.addInstruction(queueList.uniqueReturn("lista coda"),
+            "invoke-static {p3}, $SECTIONS_VIEW->register(Landroid/view/ViewGroup;)V")
+        val calculateInsets = offset.reference("scrittura cache intestazioni", INSETS_DIRTY, 1, 2)
+        // The end-of-loop branch targets the cache write. Keep that target on the call adding our insets.
+        offset.replaceInstruction(calculateInsets,
+            "invoke-static {p0, p1, v2}, $SECTIONS_VIEW->offset(Landroid/view/ViewGroup;Landroid/view/View;Landroid/graphics/Rect;)V")
+        offset.addInstruction(calculateInsets + 1, "iput-boolean v1, v0, $INSETS_DIRTY")
+        draw.addInstruction(draw.reference("disegno lista coda", SUPER_DRAW) + 1,
+            "invoke-static {p0, p1}, $SECTIONS_VIEW->draw(Landroid/view/ViewGroup;Landroid/graphics/Canvas;)V")
+        scrollSheet.addInstructions(scrollSheet.reference("inizio della lista senza animazione", SCROLL_TO_OFFSET), """
+            invoke-static {v0}, $SECTIONS_VIEW->openingPosition(I)I
+            move-result v0
+        """)
+        val expanded = expandSheet.reference("pannello coda espanso", SHEET_SLIDE, 1, 2)
+        expandSheet.addInstructions(expanded + 1, """
+            invoke-static {}, $SECTIONS_VIEW->hasSections()Z
+            move-result p2
+            if-eqz p2, :continue_expanding
+            invoke-virtual {p0, p1}, $SHEET_SCROLL_TO_CURRENT
+            :continue_expanding
+            nop
+        """)
     }
-}
-
-private fun MutableMethod.guardEdit(registers: String) {
-    addInstructions(0, """
-        invoke-static {$registers}, $EDIT
-        move-result v0
-        if-nez v0, :original
-        return-void
-    """, ExternalLabel("original", implementation!!.instructions.first()))
 }
