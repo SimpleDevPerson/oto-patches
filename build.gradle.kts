@@ -3,7 +3,7 @@ import java.security.MessageDigest
 
 plugins { base }
 
-version = "1.1.0"
+version = "1.1.1"
 
 val desktopVersion = "2.6.3"
 val patcherVersion = "2.8.2"
@@ -82,12 +82,12 @@ val bundle = tasks.register<Jar>("bundle") {
     from("LICENSE", "NOTICE")
     manifest.attributes(mapOf(
         "Name" to "Oto Music Patches", "Version" to project.version,
-        "Description" to "Coda prioritaria, Scrobbling Last.fm, Brani mancanti negli album e Copertine per Collegamento al telefono", "License" to "GPL-3.0",
+        "Description" to "Coda prioritaria, Scrobbling Last.fm, Brani mancanti negli album, Copertine per Collegamento al telefono, Barra di navigazione fluttuante e Personalizzazione tema Glow", "License" to "GPL-3.0",
         "Patcher-Version" to patcherVersion,
     ))
 }
 
-val extensionNames = listOf("queue", "lastfm", "album", "artwork")
+val extensionNames = listOf("queue", "lastfm", "album", "artwork", "navigation", "glow")
 val compileAlbumStubs = tasks.register<JavaCompile>("compileAlbumStubs") {
     source = fileTree("extensions/album/src/stubs/java") { include("**/*.java") }
     classpath = files(androidJar)

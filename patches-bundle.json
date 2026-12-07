@@ -1,7 +1,7 @@
 {
   "created_at": "2026-12-07T00:27:05",
-  "description": "Quattro patch per Oto Music 5.1.8 (280050108), con riproduzione automatica per genere e statistiche Last.fm.",
-  "download_url": "https://github.com/SimpleDevPerson/oto-patches/releases/download/v1.1.0/oto-patches-1.1.0.mpp",
+  "description": "Sei patch per Oto Music 5.1.8 (280050108), con barra ondulata nel player Glow.",
+  "download_url": "https://github.com/SimpleDevPerson/oto-patches/releases/download/v1.1.1/oto-patches-1.1.1.mpp",
   "signature_download_url": "",
-  "version": "1.1.0"
+  "version": "1.1.1"
 }

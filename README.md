@@ -1,6 +1,6 @@
 # Oto Music Patches
 
-Quattro patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.1.0.mpp`.
+Patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.1.1.mpp`.
 
 | Patch | Comportamento |
 | --- | --- |
@@ -8,6 +8,8 @@ Quattro patch selezionabili singolarmente per Oto Music `com.piyush.music`, vers
 | Scrobbling Last.fm | Aggiunge una pagina **Last.fm** accessibile dalla categoria **LAST.FM** sopra **REPLAYGAIN** nelle impostazioni **Audio**. Usa i metadati dei brani locali e registra gli ascolti oltre 30 secondi di durata al minore fra metà durata e quattro minuti di riproduzione effettiva. |
 | Brani mancanti negli album | Completa la lista dell’album con righe grigie per le tracce senza un file locale e rende riproducibili i singoli della libreria con lo stesso titolo e artista. |
 | Copertine per Collegamento al telefono | Pubblica la copertina già caricata da Oto nella sessione multimediale locale e nella notifica di riproduzione. |
+| Barra di navigazione fluttuante | Aggiunge tre layout per la barra inferiore e il player ridotto, selezionabili in **Temi e colori**. |
+| Personalizzazione tema Glow | Aggiunge due toggle in **In riproduzione** per la barra ondulata di Material You e le icone arrotondate del player Glow. |
 
 ## Aggiungi a Morphe Manager
 
@@ -53,17 +55,39 @@ Morphe Desktop 2.6.3 accetta l’APKM fornito, fonde i 36 moduli e produce un AP
 
 ```powershell
 $apkm = (Resolve-Path -LiteralPath (Read-Host 'Percorso del file APKM di Oto Music 5.1.8')).Path
-$mpp = (Resolve-Path .\build\libs\oto-patches-1.1.0.mpp).Path
+$mpp = (Resolve-Path .\build\libs\oto-patches-1.1.1.mpp).Path
 java -jar $cli list-patches --patches $mpp --with-versions --with-packages
 $verify = @('--exclusive', '--validate', "--verify-with-sdk=$sdk", '-p', $mpp)
 java -jar $cli patch @verify -e 'Coda prioritaria' -o "$work\queue.apk" -r "$work\queue.json" $apkm
 java -jar $cli patch @verify -e 'Scrobbling Last.fm' -o "$work\lastfm.apk" -r "$work\lastfm.json" $apkm
 java -jar $cli patch @verify -e 'Brani mancanti negli album' -o "$work\album.apk" -r "$work\album.json" $apkm
 java -jar $cli patch @verify -e 'Copertine per Collegamento al telefono' -o "$work\artwork.apk" -r "$work\artwork.json" $apkm
-java -jar $cli patch @verify -e 'Coda prioritaria' -e 'Scrobbling Last.fm' -e 'Brani mancanti negli album' -e 'Copertine per Collegamento al telefono' -o "$work\all.apk" -r "$work\all.json" $apkm
+java -jar $cli patch @verify -e 'Barra di navigazione fluttuante' -o "$work\navigation.apk" -r "$work\navigation.json" $apkm
+java -jar $cli patch @verify -e 'Personalizzazione tema Glow' -o "$work\glow.apk" -r "$work\glow.json" $apkm
+java -jar $cli patch @verify -e 'Coda prioritaria' -e 'Scrobbling Last.fm' -e 'Brani mancanti negli album' -e 'Copertine per Collegamento al telefono' -e 'Barra di navigazione fluttuante' -e 'Personalizzazione tema Glow' -o "$work\all.apk" -r "$work\all.json" $apkm
 ```
 
 L'output e la firma di test si trovano nella cartella temporanea. Usa un emulatore o un dispositivo separato dal profilo con i dati Oto dell’utente. Per installare sulla copia di test, esegui `adb -s SERIAL_TEST install "$work\all.apk"` dopo aver verificato il seriale con `adb devices -l`. Il package rimane `com.piyush.music`.
+
+## Personalizzazione tema Glow
+
+In **Impostazioni → In riproduzione → Personalizzazione tema Glow**, **Barra di avanzamento ondulata** usa la barra di Material You e si anima durante la riproduzione. È attiva dopo il primo avvio della versione 1.1.1; puoi disattivarla in qualsiasi momento. **Icone arrotondate** aggiorna Precedente, Successivo, Shuffle, Ripeti e Preferiti. Entrambe le opzioni si applicano al tema Glow.
+
+Le icone Shuffle, Repeat e Heart usano i tracciati SVG originali di Font Awesome Free 6.7.2. Precedente e Successivo usano i tracciati originali Font Awesome Free del simbolo Step Backward, con riflessione orizzontale per Successivo. Le icone sono distribuite secondo CC BY 4.0. Fonte e attribuzione sono indicate qui: [Font Awesome Free](https://github.com/FortAwesome/Font-Awesome).
+
+## Barra di navigazione fluttuante
+
+Apri **Impostazioni → Temi e colori → Barra di navigazione e player**, sotto **Palette personalizzata**. Il selettore **Layout** salva la scelta sul dispositivo.
+
+- **Barra fluttuante** è il layout predefinito della patch, con le icone racchiuse nella pillola e il player ridotto di Oto.
+- **Material 3 Expressive** ripristina la barra e il player ridotto originali di Oto.
+- **Barra e player fluttuanti** aggiunge una seconda pillola sopra la barra per i controlli del player ridotto, con la copertina circolare.
+
+**Glow del mini player** anima due sfumature ricavate dalla copertina del brano attivo. I colori cambiano con una dissolvenza tra un brano e l’altro. Nel layout **Barra fluttuante**, il glow si estende dietro la barra di navigazione. Il mini player torna al suo sfondo quando il brano è senza copertina.
+
+**Vetro satinato della barra**, subito sotto il glow, aggiunge una grana fine alla barra fluttuante. Su Android 12 e successivi sfoca il contenuto dietro la pillola. Sulle versioni precedenti la barra usa la grana e la trasparenza.
+
+Apri la schermata principale e passa fra le schede inferiori. La pillola usa le icone del menu nativo e mette in risalto la scheda attiva con una capsula neutra. Tocca o tieni premuta un’icona per verificare che l’effetto al tocco resti nella pillola. TalkBack continua a leggere i nomi delle schede. Prova il tema chiaro e scuro, la navigazione a gesti e a tre pulsanti, quindi espandi e richiudi il player per verificare la transizione.
 
 ## Copertine per Collegamento al telefono
 
@@ -112,8 +136,8 @@ Le opzioni di Last.fm sono state confrontate con la patch Scrobbling per YouTube
 | Identità input | SHA-256 APKM `bb01ef8ee44ed3ff77036a1c819c23315331c25f8827076f2f27b8ac8ef6e25e`. SHA-256 del base APK `0afb5611ab5fcb10513f34d0691b6f636d57110b998d59e38f7dc32f7fb82cd1`. |
 | Analisi input | Manifest, tabella risorse, `classes.dex` e `classes2.dex` ispezionati fuori dal progetto. I fingerprint verificano descrittori, riferimenti e cardinalità dei punti di inserimento. |
 | Test automatizzati | 190 asserzioni JVM, comprese la scelta del primo brano, la precedenza per genere e lo spostamento del confine della coda. Un server finto verifica accesso, scrobbling, classifiche per periodo, risposte vuote ed errori del profilo Last.fm. |
-| Applicazione APKM | Morphe e Android SDK hanno verificato **Coda prioritaria** e **Scrobbling Last.fm** singolarmente e la copia con tutte e quattro le patch e package separato. Rapporti JSON e log in `$work`. |
-| Dispositivo | La copia con package separato è stata installata e avviata su Android. La scheda di un album di prova ha mostrato come **Non disponibile** le tracce mancanti recuperate da MusicBrainz. La corrispondenza con i singoli è coperta dai test JVM. |
+| Applicazione APKM | Morphe e Android SDK hanno verificato **Personalizzazione tema Glow** singolarmente e la copia con tutte e sei le patch e package separato. Rapporti JSON e log in `$work`. |
+| Dispositivo | La copia con package separato è stata installata e avviata su Android. La scheda di un album di prova ha mostrato come **Non disponibile** le tracce mancanti recuperate da MusicBrainz. La corrispondenza con i singoli è coperta dai test JVM. L’ultima verifica della barra ondulata sul telefono non è riuscita: il dispositivo non era più disponibile via ADB. |
 | Account Last.fm reale | Il collegamento e la visualizzazione delle statistiche con un account reale restano da verificare su Android. |
 
 Sulla copia Android verifica l’avvio e ripeti questi scenari con file locali.
