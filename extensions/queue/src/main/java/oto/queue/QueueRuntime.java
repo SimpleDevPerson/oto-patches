@@ -9,16 +9,19 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class QueueRuntime {
     private static volatile Service service;
     private static final ThreadLocal<Boolean> explicitShuffle = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> genreShuffle = new ThreadLocal<>();
     private static final ThreadLocal<Selection> selection = new ThreadLocal<>();
     private static final Map<MediaPlayer, Long> systemPlayers = new WeakHashMap<>();
     private static final AtomicLong handoff = new AtomicLong(-1);
@@ -27,6 +30,10 @@ public final class QueueRuntime {
 
     private static final class ShuffleAllSongs extends ArrayList<Object> {
         ShuffleAllSongs(ArrayList<Object> songs) { super(songs); }
+    }
+
+    private static final class GenreSongs extends ArrayList<Object> {
+        GenreSongs(ArrayList<Object> songs) { super(songs); }
     }
 
     private static final class Selection {
@@ -65,6 +72,33 @@ public final class QueueRuntime {
 
     public static void shortcutShuffle(List<?> songs) {
         if (songs instanceof ShuffleAllSongs) explicitShuffle();
+    }
+
+    public static List<Object> genreSource(ArrayList<Object> songs, int selected) {
+        return selected >= 0 && selected < songs.size() ? new GenreSongs(songs) : Collections.emptyList();
+    }
+
+    public static void beginInitialShuffle(List<?> songs) {
+        if (songs instanceof GenreSongs) genreShuffle.set(true);
+        else genreShuffle.remove();
+    }
+
+    public static boolean orderByGenre(Object state) {
+        boolean enabled = Boolean.TRUE.equals(genreShuffle.get());
+        genreShuffle.remove();
+        if (!enabled) return false;
+        GenreOrder.arrange(rows(state), index(state), QueueRuntime::genres, new Random());
+        set(state, "a\u0305", 0);
+        explicitShuffle();
+        return true;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> genres(Object row) {
+        Object track = song(row);
+        List<String> genres = (List<String>) invoke(track, "getGenres");
+        return genres == null || genres.isEmpty()
+                ? Collections.singletonList((String) invoke(track, "getGenre")) : genres;
     }
 
     public static void start(Object state) {

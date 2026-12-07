@@ -3,6 +3,7 @@ package oto.lastfm;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.io.StringReader;
 import java.net.HttpURLConnection;
@@ -11,6 +12,11 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
 import java.util.TreeMap;
@@ -21,6 +27,40 @@ import org.xml.sax.SAXException;
 import org.xml.sax.helpers.DefaultHandler;
 
 public final class LastFmClient {
+    public enum Period {
+        WEEK("7day"), MONTH("1month"), ALL_TIME("overall");
+
+        final String parameter;
+
+        Period(String parameter) { this.parameter = parameter; }
+    }
+
+    public static final class Rank {
+        public final String name;
+        public final String artist;
+        public final long plays;
+
+        Rank(String name, String artist, long plays) {
+            this.name = name;
+            this.artist = artist;
+            this.plays = plays;
+        }
+    }
+
+    public static final class Statistics {
+        public final long total;
+        public final List<Rank> tracks;
+        public final List<Rank> artists;
+        public final List<Rank> albums;
+
+        Statistics(long total, List<Rank> tracks, List<Rank> artists, List<Rank> albums) {
+            this.total = total;
+            this.tracks = tracks;
+            this.artists = artists;
+            this.albums = albums;
+        }
+    }
+
     public static final class Session {
         public final String name;
         public final String key;
@@ -103,6 +143,27 @@ public final class LastFmClient {
         return new Listening.Track(track.artist, track.title, response.album, albumArtist, track.duration);
     }
 
+    public Statistics statistics(String user, Period period) throws IOException {
+        TreeMap<String, String> profile = new TreeMap<>();
+        profile.put("user", user);
+        Response info = request("user.getInfo", profile, false, false);
+        if (info.total < 0) throw new IOException("Missing Last.fm play count");
+        return new Statistics(info.total,
+                ranking("user.getTopTracks", "toptracks", user, period),
+                ranking("user.getTopArtists", "topartists", user, period),
+                ranking("user.getTopAlbums", "topalbums", user, period));
+    }
+
+    private List<Rank> ranking(String method, String container, String user, Period period) throws IOException {
+        TreeMap<String, String> parameters = new TreeMap<>();
+        parameters.put("user", user);
+        parameters.put("period", period.parameter);
+        parameters.put("limit", "5");
+        Response response = request(method, parameters, false, false);
+        if (!container.equals(response.ranking)) throw new IOException("Missing Last.fm ranking");
+        return Collections.unmodifiableList(response.ranks);
+    }
+
     private static TreeMap<String, String> trackParameters(Listening.Track track) {
         TreeMap<String, String> parameters = new TreeMap<>();
         parameters.put("artist", track.artist);
@@ -126,9 +187,14 @@ public final class LastFmClient {
     }
 
     private Response request(String method, TreeMap<String, String> parameters, boolean post) throws IOException {
+        return request(method, parameters, post, true);
+    }
+
+    private Response request(String method, TreeMap<String, String> parameters, boolean post, boolean sign) throws IOException {
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
         parameters.put("method", method);
         parameters.put("api_key", key);
-        parameters.put("api_sig", signature(parameters, secret));
+        if (sign) parameters.put("api_sig", signature(parameters, secret));
         StringJoiner form = new StringJoiner("&");
         for (Map.Entry<String, String> field : parameters.entrySet()) {
             form.add(field.getKey() + "=" + URLEncoder.encode(field.getValue(), "UTF-8"));
@@ -210,6 +276,13 @@ public final class LastFmClient {
 
     private static final class Response extends DefaultHandler {
         private final StringBuilder text = new StringBuilder();
+        private final Deque<String> elements = new ArrayDeque<>();
+        final List<Rank> ranks = new ArrayList<>();
+        String ranking;
+        long total = -1;
+        private String rankName;
+        private String rankArtist;
+        private long rankPlays;
         boolean ok;
         int error = -1;
         int accepted;
@@ -223,6 +296,15 @@ public final class LastFmClient {
 
         @Override public void startElement(String uri, String local, String tag, Attributes attributes) {
             text.setLength(0);
+            if (elements.size() == 1 && ("toptracks".equals(tag) || "topartists".equals(tag) || "topalbums".equals(tag))) {
+                ranking = tag;
+            }
+            if (ranking != null && elements.size() == 2) {
+                rankName = "";
+                rankArtist = "";
+                rankPlays = -1;
+            }
+            elements.push(tag);
             if ("lfm".equals(tag)) ok = "ok".equals(attributes.getValue("status"));
             if ("error".equals(tag)) error = Integer.parseInt(attributes.getValue("code"));
             if ("album".equals(tag)) inAlbum = true;
@@ -238,12 +320,25 @@ public final class LastFmClient {
         }
 
         @Override public void endElement(String uri, String local, String tag) {
-            if ("token".equals(tag)) token = text.toString().trim();
-            if ("name".equals(tag)) name = text.toString().trim();
-            if ("key".equals(tag)) key = text.toString().trim();
-            if (inAlbum && "title".equals(tag)) album = text.toString().trim();
-            if (inAlbum && "artist".equals(tag)) albumArtist = text.toString().trim();
+            elements.pop();
+            String value = text.toString().trim();
+            if ("token".equals(tag)) token = value;
+            if ("name".equals(tag)) name = value;
+            if ("key".equals(tag)) key = value;
+            if (inAlbum && "title".equals(tag)) album = value;
+            if (inAlbum && "artist".equals(tag)) albumArtist = value;
             if ("album".equals(tag)) inAlbum = false;
+            if (elements.size() == 2 && "user".equals(elements.peek()) && "playcount".equals(tag)) {
+                total = Long.parseLong(value);
+            }
+            if (ranking != null) {
+                if (elements.size() == 3 && "name".equals(tag)) rankName = value;
+                if (elements.size() == 3 && "playcount".equals(tag)) rankPlays = Long.parseLong(value);
+                if (elements.size() == 4 && "artist".equals(elements.peek()) && "name".equals(tag)) rankArtist = value;
+                if (elements.size() == 2 && !rankName.isEmpty() && rankPlays >= 0) {
+                    ranks.add(new Rank(rankName, rankArtist, rankPlays));
+                }
+            }
         }
     }
 }

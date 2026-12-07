@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -30,6 +32,7 @@ import oto.lastfm.DeliveryQueue;
 import oto.lastfm.LastFmClient;
 import oto.lastfm.Listening;
 import oto.lastfm.ScrobblePrefsTests;
+import oto.queue.GenreOrder;
 import oto.queue.QueueOrder;
 import oto.queue.QueueSections;
 
@@ -42,6 +45,7 @@ public final class PatchTests {
 
     public static void main(String[] args) throws Exception {
         priorityQueue();
+        genrePlayback();
         queueReorder();
         upcomingPick();
         queueSections();
@@ -52,6 +56,30 @@ public final class PatchTests {
         assertions += ScrobblePrefsTests.run();
         assertions += TracklistTests.run();
         System.out.println("PASS: " + assertions + " checks (queue, Last.fm, album tracklists)");
+    }
+
+    private static void genrePlayback() {
+        Map<Long, List<String>> genres = Map.of(1L, List.of(" Rock ", "Soul"), 2L, List.of("jazz"),
+                3L, List.of("rock"), 4L, List.of("Funk", "SOUL"), 5L, List.of(), 6L, List.of("<unknown>"));
+        ArrayList<Long> songs = new ArrayList<>(List.of(2L, 3L, 5L, 1L, 4L, 6L));
+        GenreOrder.arrange(songs, 3, genres::get, new Random(2));
+        eq(1L, songs.get(0));
+        eq(Set.of(3L, 4L), Set.copyOf(songs.subList(1, 3)));
+        eq(Set.of(2L, 5L, 6L), Set.copyOf(songs.subList(3, 6)));
+        songs.replaceAll(song -> song | SHUFFLE);
+        int next = QueueOrder.next(songs, Long::longValue, 0, "NONE", false);
+        eq(1, next);
+        eq(QueueSections.MANUAL, QueueSections.forTimeline(songs, Long::longValue, next).before(songs.get(0)));
+        eq(0, QueueSections.forTimeline(songs, Long::longValue, next).before(songs.get(next)));
+        eq(QueueSections.UPCOMING, QueueSections.forTimeline(songs, Long::longValue, next).before(songs.get(next + 1)));
+
+        ArrayList<Long> unknown = new ArrayList<>(List.of(2L, 3L, 5L, 4L, 6L));
+        GenreOrder.arrange(unknown, 4, genres::get, new Random(2));
+        eq(6L, unknown.get(0));
+        eq(Set.of(2L, 3L, 4L, 5L), Set.copyOf(unknown.subList(1, 5)));
+        ArrayList<Long> single = new ArrayList<>(List.of(1L));
+        GenreOrder.arrange(single, 0, genres::get, new Random(2));
+        eq(List.of(1L), single);
     }
 
     private static void priorityQueue() {
@@ -307,6 +335,25 @@ public final class PatchTests {
             Listening.Track info = client.fillAlbum(new Listening.Track(TRACK.artist, TRACK.title, "", null, TRACK.duration));
             eq("Album trovato", info.album);
             eq("Artista album", info.albumArtist);
+            LastFmClient.Statistics stats = client.statistics("test-user", LastFmClient.Period.MONTH);
+            eq(3_000_000_001L, stats.total);
+            eq(2, stats.tracks.size());
+            eq("A+B", stats.tracks.get(0).name);
+            eq("Björk & friends", stats.tracks.get(0).artist);
+            eq(12L, stats.tracks.get(0).plays);
+            eq("Z", stats.tracks.get(1).name);
+            eq("Björk & friends", stats.artists.get(0).name);
+            eq("", stats.artists.get(0).artist);
+            eq(0, stats.albums.size());
+            eq("Album", client.statistics("other-user", LastFmClient.Period.ALL_TIME).albums.get(0).name);
+            LastFmClient.Statistics week = client.statistics("test-user", LastFmClient.Period.WEEK);
+            eq(0, week.tracks.size());
+            try {
+                client.statistics("missing-user", LastFmClient.Period.WEEK);
+                throw new AssertionError("Expected missing profile to fail");
+            } catch (LastFmClient.ApiError error) {
+                eq(6, error.code);
+            }
             Listening.Play play = new Listening.Play(TRACK, START / 1000);
             FileStore store = new FileStore(file);
             store.write(new DeliveryQueue.Entry("1", "account-a", play));
@@ -383,8 +430,45 @@ public final class PatchTests {
                 : exchange.getRequestURI().getRawQuery();
         Map<String, String> fields = fields(encoded);
         String signature = fields.remove("api_sig");
-        if (!LastFmClient.signature(fields, "fake-secret").equals(signature)) throw new AssertionError("Invalid API signature");
         String method = fields.get("method");
+        if (method.startsWith("user.")) {
+            if (post || signature != null || fields.containsKey("sk") || !"fake-key".equals(fields.get("api_key"))) {
+                throw new AssertionError("Expected unsigned Last.fm profile request");
+            }
+            String user = fields.get("user");
+            if ("user.getInfo".equals(method)) {
+                if ("missing-user".equals(user)) {
+                    respond(exchange, 404, "<lfm status=\"failed\"><error code=\"6\"/></lfm>");
+                } else {
+                    respond(exchange, 200, "<lfm status=\"ok\"><user><name>Test</name><playcount>3000000001</playcount></user></lfm>");
+                }
+                return;
+            }
+            String period = fields.get("period");
+            if (!"5".equals(fields.get("limit")) || !("test-user".equals(user) && ("1month".equals(period) || "7day".equals(period))
+                    || "other-user".equals(user) && "overall".equals(period))) {
+                throw new AssertionError("Expected correct Last.fm username and ranking period");
+            }
+            String ranking;
+            switch (method) {
+                case "user.getTopTracks":
+                    ranking = "7day".equals(period) ? "<toptracks/>" : "<toptracks>"
+                            + "<track><name>A+B</name><playcount>12</playcount><artist><name>Björk &amp; friends</name></artist></track>"
+                            + "<track><artist><name>Band</name></artist><name>Z</name><playcount>3</playcount></track></toptracks>";
+                    break;
+                case "user.getTopArtists":
+                    ranking = "<topartists><artist><name>Björk &amp; friends</name><playcount>19</playcount></artist></topartists>";
+                    break;
+                case "user.getTopAlbums":
+                    ranking = "overall".equals(period) ? "<topalbums><album><name>Album</name><playcount>42</playcount>"
+                            + "<artist><name>Band</name></artist></album></topalbums>" : "<topalbums/>";
+                    break;
+                default: throw new AssertionError("Unexpected statistics method");
+            }
+            respond(exchange, 200, "<lfm status=\"ok\">" + ranking + "</lfm>");
+            return;
+        }
+        if (!LastFmClient.signature(fields, "fake-secret").equals(signature)) throw new AssertionError("Invalid API signature");
         if ("auth.getToken".equals(method)) {
             if (post) throw new AssertionError("Expected GET");
             respond(exchange, 200, "<lfm status=\"ok\"><token>token-test</token></lfm>");

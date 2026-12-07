@@ -166,7 +166,18 @@ public final class Settings {
         LinearLayout account = section(controls, "Account");
         View link = action(account, active.linked() ? "Cambia account" : "Collega account", "",
                 active.linked() ? active.user : "Nessun account collegato");
-        link.setOnClickListener(view -> connect(context, manager, refresh));
+        link.setOnClickListener(view -> {
+            if (validKeys(active.apiKey, active.secret)) connect(context, manager, refresh);
+            else configureApi(context, manager, () -> {
+                refresh.run();
+                connect(context, manager, refresh);
+            });
+        });
+        if (!active.linked()) {
+            View api = action(account, "Configura API Last.fm", "",
+                    validKeys(active.apiKey, active.secret) ? "Credenziali salvate" : "Configurazione iniziale");
+            api.setOnClickListener(view -> configureApi(context, manager, refresh));
+        }
         toggle(account, "Scrobbling", active.enabled, active.linked(), (button, checked) -> manager.database.execute(() -> {
             LastFm.Account current = manager.account;
             if (!current.linked() || !current.id().equals(active.id())) return;
@@ -340,6 +351,57 @@ public final class Settings {
         return unit.isEmpty() ? "Configurata" : value + unit;
     }
 
+    private static void configureApi(Context context, LastFm manager, Runnable onSaved) {
+        LinearLayout form = form(context);
+        LastFm.Account before = manager.account;
+        if (before.linked()) return;
+        addText(form, "Last.fm richiede una chiave API e un segreto per autorizzare Oto Music. "
+                + "Questa configurazione resta salvata sul dispositivo.", BODY_TEXT);
+        EditText key = credential(form, "Chiave API", InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText secret = credential(form, "Segreto condiviso", InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        key.setText(before.apiKey);
+        secret.setText(before.secret);
+        AlertDialog dialog = new AlertDialog.Builder(context).setTitle("Configura API Last.fm").setView(scroll(form))
+                .setNegativeButton("Annulla", null).setNeutralButton("Crea chiave", null)
+                .setPositiveButton("Salva", null).show();
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
+            try {
+                context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.last.fm/api/account/create")));
+            } catch (RuntimeException ignored) {
+                message(context, "Impossibile aprire il browser.");
+            }
+        });
+        Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        save.setOnClickListener(view -> {
+            String apiKey = key.getText().toString().trim();
+            String sharedSecret = secret.getText().toString().trim();
+            if (!validKeys(apiKey, sharedSecret)) {
+                EditText invalid = apiKey.matches("[a-fA-F0-9]{32}") ? secret : key;
+                invalid.setError("Inserisci 32 caratteri esadecimali.");
+                invalid.requestFocus();
+                return;
+            }
+            save.setEnabled(false);
+            manager.database.execute(() -> {
+                try {
+                    if (manager.account != before) throw new IllegalStateException("Account changed");
+                    manager.save(new LastFm.Account(apiKey, sharedSecret, "", "", false));
+                    MAIN.post(() -> {
+                        if (!dialog.isShowing()) return;
+                        dialog.dismiss();
+                        onSaved.run();
+                    });
+                } catch (Exception ignored) {
+                    MAIN.post(() -> {
+                        if (!dialog.isShowing()) return;
+                        save.setEnabled(true);
+                        message(context, "Impossibile salvare la configurazione API Last.fm.");
+                    });
+                }
+            });
+        });
+    }
+
     private static void connect(Context context, LastFm manager, Runnable onLinked) {
         LinearLayout form = form(context);
         LastFm.Account before = manager.account;
@@ -347,17 +409,6 @@ public final class Settings {
         EditText login = credential(form, "E-mail o nome utente", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         EditText password = credential(form, "Password", InputType.TYPE_TEXT_VARIATION_PASSWORD);
 
-        View api = action(form, "Credenziali API Last.fm", "", "");
-        LinearLayout apiForm = new LinearLayout(context);
-        apiForm.setOrientation(LinearLayout.VERTICAL);
-        addText(apiForm, "Usa la chiave e il segreto della tua applicazione API Last.fm.", BODY_TEXT);
-        EditText key = credential(apiForm, "Chiave API", InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        EditText secret = credential(apiForm, "Segreto condiviso", InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        key.setText(before.apiKey);
-        secret.setText(before.secret);
-        apiForm.setVisibility(validKeys(before.apiKey, before.secret) ? View.GONE : View.VISIBLE);
-        api.setOnClickListener(view -> apiForm.setVisibility(apiForm.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
-        form.addView(apiForm);
         TextView notice = addText(form, "", BODY_TEXT);
         notice.setVisibility(View.GONE);
         notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -373,14 +424,6 @@ public final class Settings {
         Button signIn = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         Button browser = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
         View.OnClickListener authorize = view -> {
-            String apiKey = key.getText().toString().trim();
-            String sharedSecret = secret.getText().toString().trim();
-            if (!validKeys(apiKey, sharedSecret)) {
-                apiForm.setVisibility(View.VISIBLE);
-                key.setError("Inserisci chiave e segreto API, entrambi di 32 caratteri esadecimali");
-                key.requestFocus();
-                return;
-            }
             boolean direct = view == signIn;
             String username = login.getText().toString().trim();
             String pass = direct ? password.getText().toString() : "";
@@ -394,23 +437,22 @@ public final class Settings {
             browser.setEnabled(false);
             notice.setText(direct ? "Accesso in corso…" : "Apertura di Last.fm…");
             notice.setVisibility(View.VISIBLE);
-            LastFm.Account credentials = new LastFm.Account(apiKey, sharedSecret, "", "", false);
             manager.network.execute(() -> {
                 try {
                     if (direct) {
-                        LastFmClient.Session session = credentials.client().mobileSession(username, pass);
-                        saveSession(context, manager, before, credentials, session, dialog, dismissed, onLinked);
+                        LastFmClient.Session session = before.client().mobileSession(username, pass);
+                        saveSession(context, manager, before, session, dialog, dismissed, onLinked);
                         return;
                     }
-                    String token = credentials.client().token();
+                    String token = before.client().token();
                     MAIN.post(() -> {
                         if (!dialog.isShowing()) return;
                         Uri url = Uri.parse("https://www.last.fm/api/auth/").buildUpon()
-                                .appendQueryParameter("api_key", apiKey).appendQueryParameter("token", token).build();
+                                .appendQueryParameter("api_key", before.apiKey).appendQueryParameter("token", token).build();
                         try {
                             context.startActivity(new Intent(Intent.ACTION_VIEW, url));
                             dialog.dismiss();
-                            finish(context, manager, before, credentials, token, onLinked);
+                            finish(context, manager, before, token, onLinked);
                         } catch (RuntimeException ignored) {
                             signIn.setEnabled(true);
                             browser.setEnabled(true);
@@ -445,7 +487,7 @@ public final class Settings {
     }
 
     private static void finish(Context context, LastFm manager, LastFm.Account before,
-                               LastFm.Account credentials, String token, Runnable onLinked) {
+                               String token, Runnable onLinked) {
         AlertDialog dialog = new AlertDialog.Builder(context).setTitle("Completa il collegamento")
                 .setMessage("Autorizza l’app nel browser, poi torna in Oto Music e conferma.")
                 .setNegativeButton("Annulla", null).setPositiveButton("Conferma collegamento", null).show();
@@ -456,8 +498,8 @@ public final class Settings {
             confirm.setEnabled(false);
             manager.network.execute(() -> {
                 try {
-                    LastFmClient.Session session = credentials.client().session(token);
-                    saveSession(context, manager, before, credentials, session, dialog, dismissed, onLinked);
+                    LastFmClient.Session session = before.client().session(token);
+                    saveSession(context, manager, before, session, dialog, dismissed, onLinked);
                 } catch (Exception ignored) {
                     confirm.post(() -> {
                         confirm.setEnabled(true);
@@ -468,15 +510,14 @@ public final class Settings {
         });
     }
 
-    private static void saveSession(Context context, LastFm manager, LastFm.Account before, LastFm.Account credentials,
+    private static void saveSession(Context context, LastFm manager, LastFm.Account before,
                                     LastFmClient.Session session, AlertDialog dialog, AtomicBoolean dismissed, Runnable onLinked) {
         manager.database.execute(() -> {
             if (dismissed.get()) return;
             try {
                 if (manager.account != before) throw new IllegalStateException("Account changed");
-                boolean keepEnabled = before.enabled && session.name.equalsIgnoreCase(before.user)
-                        && credentials.apiKey.equalsIgnoreCase(before.apiKey);
-                manager.save(new LastFm.Account(credentials.apiKey, credentials.secret, session.name, session.key, keepEnabled));
+                boolean keepEnabled = before.enabled && session.name.equalsIgnoreCase(before.user);
+                manager.save(new LastFm.Account(before.apiKey, before.secret, session.name, session.key, keepEnabled));
                 MAIN.post(() -> {
                     if (!dialog.isShowing()) return;
                     dialog.dismiss();

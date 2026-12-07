@@ -15,11 +15,14 @@ private const val FRAGMENT_ARGS = "Landroidx/fragment/app/ǎ;->getArguments()La
 private const val SETTINGS_RENDER = "Lc̋;->ạ(Landroid/widget/LinearLayout;Ljava/util/List;Lіⷮ;)V"
 private const val REMOVE_FAVORITE = "Lo֠;->â(ILjava/util/List;)V"
 private const val FAVORITE_TRANSACTION = "Lpֲ;->a̟(Lо٘;ZZLi̓;)Ljava/lang/Object;"
+private const val STATS = "Lcom/piyush/music/fragments/stats/ListeningStatsFragment;"
+private const val STATS_CREATE = "onViewCreated(Landroid/view/View;Landroid/os/Bundle;)V"
+private const val STATS_SUPER = "Lc͔;->$STATS_CREATE"
 
 @Suppress("unused")
 val lastFmPatch = patch(
     name = "Scrobbling Last.fm",
-    description = "Collega Last.fm dalle impostazioni e registra gli ascolti dei brani locali.",
+    description = "Collega Last.fm, registra gli ascolti dei brani locali e mostra le statistiche dell’account.",
     default = false,
 ) {
     compatibleWith(otoTarget)
@@ -41,6 +44,11 @@ val lastFmPatch = patch(
             "Lі⃪;-><init>(Lcom/piyush/music/models/Feature;)V", "Lі⃪;->ā(Ljava/lang/String;)V", "Ljⷵ;->ǎ(Ljⷾ;Lј̇;)V")
         val settings = method("contenitore pagina Audio", SUB_SETTINGS, "onViewCreated(Landroid/view/View;Landroid/os/Bundle;)V",
             "highlightKey", SUB_SETTINGS_ITEMS, FRAGMENT_ARGS, SETTINGS_RENDER)
+        val statistics = method("schermata Statistiche", STATS, STATS_CREATE, STATS_SUPER,
+            "Lἰ;->a̳:Lcom/piyush/music/widget/stats/SegmentedControlView;")
+        val statsEntry = statistics.reference("inizializzazione Statistiche", STATS_SUPER)
+        statistics.addInstruction(statsEntry + 1,
+            "invoke-static/range {p1 .. p1}, Loto/lastfm/Stats;->attach(Landroid/view/View;)V")
         val render = settings.reference("render scheda Audio", SETTINGS_RENDER)
         val receiver = (settings.implementation!!.instructions[render] as FiveRegisterInstruction).registerC
         val favorite = method("aggiunta e rimozione dai preferiti", "Lj⃓;", "å(Landroid/content/Context;$SONG)V",

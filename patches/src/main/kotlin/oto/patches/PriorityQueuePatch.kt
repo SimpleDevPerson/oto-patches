@@ -32,6 +32,10 @@ private const val SUPER_DRAW = "Landroid/view/View;->draw(Landroid/graphics/Canv
 private const val SET_NEXT_PLAYER = "Landroid/media/MediaPlayer;->setNextMediaPlayer(Landroid/media/MediaPlayer;)V"
 private const val ARMED_SONG = "Lϲ͓;->a̅:$SONG"
 private const val SHUFFLE = "$HELPER->a̛(ILjava/util/List;)V"
+private const val START_SHUFFLE = "$COMMANDS->a̋(ILjava/lang/String;Ljava/util/List;)V"
+private const val PLAY_LIBRARY_ROW = "$COMMANDS->a̎(Ljava/util/List;IZI)V"
+private const val MAKE_ROWS = "$STATE->a̅(Ljava/util/List;)Ljava/util/ArrayList;"
+private const val SHUFFLE_ROWS = "$STATE->ā()V"
 private const val SELECT = "$SERVICE->a̜(Ljava/lang/Boolean;)Z"
 private const val SELECT_INDEX = "$SERVICE->a̦(${SERVICE}IZI)V"
 private const val CURRENT_SONG = "$SERVICE->a̋()$SONG"
@@ -42,7 +46,7 @@ private const val REMOVE_ROW = "Ljava/util/ArrayList;->remove(I)Ljava/lang/Objec
 @Suppress("unused")
 val priorityQueuePatch = patch(
     name = "Coda prioritaria",
-    description = "Dà precedenza alla coda manuale durante la riproduzione casuale.",
+    description = "Dà precedenza alla coda manuale e ordina la riproduzione automatica per genere quando scegli un brano dalla raccolta.",
     default = false,
 ) {
     compatibleWith(otoTarget)
@@ -72,11 +76,14 @@ val priorityQueuePatch = patch(
         val destroy = method("arresto coda", SERVICE, "onDestroy()V", "$SERVICE->a̛()V")
         val explicit = method("comando casuale", COMMANDS, "a̋(ILjava/lang/String;Ljava/util/List;)V",
             SHUFFLE, "Ljava/util/Random;->nextInt(I)I")
+        val libraryTap = method("tocco brano nella raccolta", "Lοⷣ;", "à(Ljava/util/ArrayList;ILо̸;)V", PLAY_LIBRARY_ROW)
+        method("generi del brano", SONG, "getGenres()Ljava/util/List;", "$SONG->genres:Ljava/util/List;")
+        method("genere del brano", SONG, "getGenre()Ljava/lang/String;", "$SONG->genre:Ljava/lang/String;")
         val launch = method("scorciatoia casuale", SERVICE, "a̅(${SERVICE}Landroid/content/Intent;)V",
             "com.piyush.musicintentextra.playlisttype", "Lаޫ;-><init>(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;I)V")
         val shortcut = method("esecuzione scorciatoia", "Lаޫ;", "run()V", SHUFFLE)
         val shuffle = method("inizializzazione casuale", HELPER, "a̛(ILjava/util/List;)V",
-            "$STATE->ā()V", "$STATE->à()$SNAPSHOT", "com.piyush.music.queuechanged")
+            MAKE_ROWS, SHUFFLE_ROWS, "$STATE->à()$SNAPSHOT", "com.piyush.music.queuechanged")
         val add = method("aggiunta manuale", HELPER, "à(ILjava/util/List;)V",
             "$STATE->a̅(Ljava/util/List;)Ljava/util/ArrayList;", "Ljava/util/ArrayList;->addAll(ILjava/util/Collection;)Z",
             "com.piyush.music.queuechanged")
@@ -132,6 +139,12 @@ val priorityQueuePatch = patch(
         destroy.addInstruction(0, "invoke-static/range {p0 .. p0}, $EXT->detach(Landroid/app/Service;)V")
         val random = explicit.reference("indice casuale", "Ljava/util/Random;->nextInt(I)I")
         explicit.addInstruction(random, "invoke-static {}, $EXT->explicitShuffle()V")
+        val libraryCommand = libraryTap.reference("comando di riproduzione dalla raccolta", PLAY_LIBRARY_ROW)
+        libraryTap.replaceInstruction(libraryCommand - 2,
+            "invoke-static {p1, p2}, $EXT->genreSource(Ljava/util/ArrayList;I)Ljava/util/List;")
+        libraryTap.replaceInstruction(libraryCommand - 1, "move-result-object v0")
+        libraryTap.replaceInstruction(libraryCommand, "invoke-static {p2, p3, v0}, $START_SHUFFLE")
+        libraryTap.addInstruction(libraryCommand, "const/4 p3, 0x0")
         val collection = launch.reference("sorgente scorciatoia Shuffle all", "Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V")
         launch.addInstructions(collection + 1, """
             invoke-static {v3}, $EXT->tagShortcut(Ljava/util/ArrayList;)Ljava/util/ArrayList;
@@ -141,6 +154,14 @@ val priorityQueuePatch = patch(
             "invoke-static {v0}, $EXT->shortcutShuffle(Ljava/util/List;)V")
         shuffle.addInstruction(shuffle.reference("snapshot casuale", "$STATE->à()$SNAPSHOT"),
             "invoke-static {p1}, $EXT->start(Ljava/lang/Object;)V")
+        val shuffleRows = shuffle.reference("ordine della riproduzione automatica", SHUFFLE_ROWS)
+        shuffle.addInstructions(shuffleRows, """
+            invoke-static {p1}, $EXT->orderByGenre(Ljava/lang/Object;)Z
+            move-result v2
+            if-nez v2, :ordered
+        """, ExternalLabel("ordered", shuffle.implementation!!.instructions[shuffleRows + 1]))
+        shuffle.addInstruction(shuffle.reference("sorgente dei brani", MAKE_ROWS),
+            "invoke-static {p2}, $EXT->beginInitialShuffle(Ljava/util/List;)V")
         val newRows = add.reference("creazione nuove occorrenze", "$STATE->a̅(Ljava/util/List;)Ljava/util/ArrayList;")
         add.addInstructions(newRows + 2, """
             invoke-static {v1, p2, p1}, $EXT->insert(Ljava/lang/Object;Ljava/util/List;I)I
