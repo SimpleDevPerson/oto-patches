@@ -30,10 +30,9 @@ Il progetto deriva dal template ufficiale al commit `4373175558b018152dc68025bfd
 | Morphe Desktop / Patcher | 2.6.3 / 2.8.2 |
 | Analisi | JADX e baksmali inclusi in JADX 1.5.7, `aapt2` dei Build Tools 36.0.0 |
 
-Da PowerShell, nella radice di questo progetto, con Android Platform 36 e Build Tools 36.0.0 installati.
+Da PowerShell, nella radice del progetto, con Android Platform 36 e Build Tools 36.0.0 installati. Imposta `ANDROID_HOME` sul percorso del tuo Android SDK.
 
 ```powershell
-# Imposta ANDROID_HOME sul percorso di Android SDK.
 $sdk = $env:ANDROID_SDK_ROOT
 if (-not $sdk) { $sdk = $env:ANDROID_HOME }
 if (-not $sdk) { throw 'Imposta ANDROID_HOME sul percorso di Android SDK.' }
@@ -114,7 +113,7 @@ Le opzioni di Last.fm sono state confrontate con la patch Scrobbling per YouTube
 | Analisi input | Manifest, tabella risorse, `classes.dex` e `classes2.dex` ispezionati fuori dal progetto. I fingerprint verificano descrittori, riferimenti e cardinalità dei punti di inserimento. |
 | Test automatizzati | 190 asserzioni JVM, comprese la scelta del primo brano, la precedenza per genere e lo spostamento del confine della coda. Un server finto verifica accesso, scrobbling, classifiche per periodo, risposte vuote ed errori del profilo Last.fm. |
 | Applicazione APKM | Morphe e Android SDK hanno verificato **Coda prioritaria** e **Scrobbling Last.fm** singolarmente e la copia con tutte e quattro le patch e package separato. Rapporti JSON e log in `$work`. |
-| Dispositivo | La copia con package separato è stata installata e avviata su Android. |
+| Dispositivo | La copia con package separato è stata installata e avviata su Android. La scheda di un album di prova ha mostrato come **Non disponibile** le tracce mancanti recuperate da MusicBrainz. La corrispondenza con i singoli è coperta dai test JVM. |
 | Account Last.fm reale | Il collegamento e la visualizzazione delle statistiche con un account reale restano da verificare su Android. |
 
 Sulla copia Android verifica l’avvio e ripeti questi scenari con file locali.
