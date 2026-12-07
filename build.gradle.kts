@@ -3,7 +3,7 @@ import java.security.MessageDigest
 
 plugins { base }
 
-version = "1.1.1"
+version = "1.1.2"
 
 val desktopVersion = "2.6.3"
 val patcherVersion = "2.8.2"
@@ -44,6 +44,8 @@ val compilePatches = tasks.register<JavaExec>("compilePatches") {
     classpath = compiler
     mainClass = "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"
     doFirst {
+        // The standalone compiler does not remove classes from deleted Kotlin sources.
+        patchClasses.get().asFile.deleteRecursively()
         args("-no-stdlib", "-no-reflect", "-jvm-target", "17", "-Xmetadata-version=2.2.0", "-classpath", desktopJar.get().path,
             "-d", patchClasses.get().asFile.path)
         args(patchSources.files.sorted().map { it.path })
@@ -57,6 +59,7 @@ fun registerDex(name: String, input: Provider<Directory>, dependency: TaskProvid
         val classes = input.map { it.asFileTree.matching { include("**/*.class") } }
         val output = layout.buildDirectory.dir("dex/$name")
         inputs.files(classes, r8Jar, library)
+        if (name == "dexPatches") inputs.file(desktopJar)
         additionalClasspath?.let { inputs.dir(it) }
         outputs.dir(output)
         classpath = files(r8Jar)

@@ -61,7 +61,7 @@ public final class GlowSettings {
         params.setMarginEnd(margin);
         page.addView(group, params);
 
-        addToggle(inflater, group, WAVE, "Barra di avanzamento ondulata", "Usa l’animazione di Material You nel tema Glow");
+        addToggle(inflater, group, WAVE, "Barra di avanzamento ondulata", "Anima la parte già riprodotta mentre il brano suona");
         addToggle(inflater, group, ROUNDED_ICONS, "Icone arrotondate", "Usa icone arrotondate per i comandi e i preferiti del tema Glow");
     }
 

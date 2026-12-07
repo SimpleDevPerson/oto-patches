@@ -27,13 +27,16 @@ final class MusicBrainz {
     private MusicBrainz() {}
 
     static List<Tracklist.CatalogTrack> find(String album, String artist, int year, int trackTotal,
-            Set<Tracklist.Credit> local, BooleanSupplier canceled) throws IOException, JSONException, InterruptedException {
+            List<Tracklist.LocalTrack> local, BooleanSupplier canceled) throws IOException, JSONException, InterruptedException {
         String query = "release:" + phrase(album) + " AND artist:" + phrase(artist);
         String encoded = URLEncoder.encode(query, StandardCharsets.UTF_8.name());
         JSONObject search = get(API + "/?fmt=json&limit=18&query=" + encoded, canceled);
         JSONArray results = search.optJSONArray("releases");
         if (results == null) return List.of();
-        List<Release> choices = releases(results, new Tracklist.Credit(album, artist), year, trackTotal);
+        int discCount = local.stream().mapToInt(track -> track.disc).max().orElse(1);
+        List<Release> choices = releases(results, new Tracklist.Credit(album, artist), year, trackTotal, Math.max(1, discCount));
+        List<Tracklist.CatalogTrack> best = List.of();
+        int bestOverlap = 0;
         for (int i = 0; i < Math.min(choices.size(), 3); i++) {
             if (canceled.getAsBoolean()) break;
             JSONObject detail;
@@ -44,14 +47,17 @@ final class MusicBrainz {
                 throw error;
             }
             List<Tracklist.CatalogTrack> tracks = tracks(detail, artist);
-            if (tracks.stream().anyMatch(track -> local.contains(new Tracklist.Credit(track.title, track.artist)))) {
-                return tracks;
+            int overlap = Tracklist.overlap(tracks, local);
+            if (overlap > bestOverlap) {
+                best = tracks;
+                bestOverlap = overlap;
+                if (overlap == local.size()) return best;
             }
         }
-        return List.of();
+        return best;
     }
 
-    private static List<Release> releases(JSONArray results, Tracklist.Credit wanted, int year, int trackTotal) {
+    private static List<Release> releases(JSONArray results, Tracklist.Credit wanted, int year, int trackTotal, int discCount) {
         List<Release> choices = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < results.length(); i++) {
@@ -66,6 +72,8 @@ final class MusicBrainz {
             int count = candidate.optInt("track-count");
             int priority = candidate.optString("status").equals("Official") ? 4 : 0;
             if (year > 0 && candidate.optString("date").startsWith(Integer.toString(year))) priority += 2;
+            JSONArray media = candidate.optJSONArray("media");
+            if (media != null && media.length() == discCount) priority += 3;
             if (trackTotal > 0 && count == trackTotal) priority += 8;
             choices.add(new Release(id, priority, count));
         }

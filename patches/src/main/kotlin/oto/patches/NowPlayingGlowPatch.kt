@@ -2,9 +2,13 @@ package oto.patches
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.smali.ExternalLabel
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
 private const val GLOW_PLAYER = "Lιۗ;"
 private const val SETTINGS_PAGE = "Lօؑ;"
@@ -13,8 +17,8 @@ private const val VIEW_CREATED = "onViewCreated(Landroid/view/View;Landroid/os/B
 private const val CONTROLS = "Lcom/piyush/music/fragments/player/mainplayer/controls/PlayerControlsMD3Fragment;"
 private const val CLASSIC_CONTROLS = "Lcom/piyush/music/fragments/player/mainplayer/controls/PlayerControlsFragment;"
 private const val SEEK_BAR = "Lcom/piyush/music/widget/MediaSeekBar;"
-private const val MEDIA_SEEK_BAR = "Lcom/piyush/music/widget/MediaSeekBar;"
 private const val TRACK_SEGMENT = "a\u0300(Landroid/graphics/Canvas;FFFFFFLandroid/graphics/Paint;)V"
+private const val ELAPSED_PAINT = "$SEEK_BAR->a\u030f:Landroid/graphics/Paint;"
 private const val CLASSIC_SEEK = "$CLASSIC_CONTROLS->ȁ:$SEEK_BAR"
 private const val WAVE_FACTORY = "Liͧ;->a̕(Lcom/piyush/music/widget/MediaSeekBar;)V"
 private const val WAVE = "Lօ̻;"
@@ -84,32 +88,20 @@ val nowPlayingGlowPatch = patch(
             move-object/from16 v1, p1
             iget-object v2, v0, $WAVE->à:Landroid/graphics/Paint;
             iget-object v3, v0, $WAVE->á:Landroid/graphics/Paint;
-            invoke-static {v0, v1, v2, v3}, $PLAYBACK->drawStraight(${DRAWABLE}Landroid/graphics/Canvas;Landroid/graphics/Paint;Landroid/graphics/Paint;)Z
+            invoke-static {v0, v1, v2, v3}, $PLAYBACK->drawTrack(${DRAWABLE}Landroid/graphics/Canvas;Landroid/graphics/Paint;Landroid/graphics/Paint;)Z
             move-result v0
-            if-eqz v0, :wave
+            if-eqz v0, :native
             return-void
-            :wave
-            move-object/from16 v0, p0
-            invoke-static {v0}, $PLAYBACK->classicAmplitude($DRAWABLE)F
-            move-result v1
-            const/4 v2, 0x0
-            cmpg-float v2, v1, v2
-            if-ltz v2, :native
-            iput v1, v0, $WAVE->ã:F
-            invoke-static {v0}, $PLAYBACK->classicPlaying($DRAWABLE)Z
-            move-result v1
-            iget-boolean v2, v0, $WAVE->ȁ:Z
-            if-eq v1, v2, :native
-            iput-boolean v1, v0, $WAVE->ȁ:Z
-            invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J
-            move-result-wide v1
-            iput-wide v1, v0, $WAVE->ă:J
         """, ExternalLabel("native", wave.implementation!!.instructions[0]))
-        val trackSegment = method("disegno dei segmenti della barra custom MediaSeekBar", MEDIA_SEEK_BAR,
+        method("colori dei segmenti di MediaSeekBar", SEEK_BAR, "onDraw(Landroid/graphics/Canvas;)V", ELAPSED_PAINT,
+            "$SEEK_BAR->a\u0310:Landroid/graphics/Paint;", "$SEEK_BAR->$TRACK_SEGMENT")
+        val trackSegment = method("disegno dei segmenti della barra custom MediaSeekBar", SEEK_BAR,
             TRACK_SEGMENT, "Landroid/graphics/Canvas;->drawPath(Landroid/graphics/Path;Landroid/graphics/Paint;)V",
             "Landroid/graphics/Path;->addRoundRect(Landroid/graphics/RectF;[FLandroid/graphics/Path\$Direction;)V")
         trackSegment.addInstructions(0, """
-            invoke-static/range {p1 .. p8}, $PLAYBACK->drawSquigglySegment(Landroid/graphics/Canvas;FFFFFFLandroid/graphics/Paint;)Z
+            iget-object v0, p0, $ELAPSED_PAINT
+            if-ne p8, v0, :native
+            invoke-static/range {p0 .. p8}, $PLAYBACK->drawSquigglySegment(Landroid/widget/SeekBar;Landroid/graphics/Canvas;FFFFFFLandroid/graphics/Paint;)Z
             move-result v0
             if-eqz v0, :native
             return-void
@@ -117,20 +109,25 @@ val nowPlayingGlowPatch = patch(
 
         val level = method("aggiornamento della barra Glow a player in pausa", WAVE, "onLevelChange(I)Z", "$WAVE->ȁ:Z")
         level.addInstructions(0, """
-            invoke-static {p0}, $PLAYBACK->useStraight($DRAWABLE)Z
+            invoke-static {p0}, $PLAYBACK->shouldInvalidateLevel($DRAWABLE)Z
             move-result p1
             if-eqz p1, :native
             return p1
         """, ExternalLabel("native", level.implementation!!.instructions[0]))
 
-        val play = method("animazione dell’icona Riproduci/Pausa", PLAY_ICON, DRAW, "$PLAY_ICON->â:Landroid/graphics/Paint;",
-            "Landroid/graphics/Canvas;->drawPath(Landroid/graphics/Path;Landroid/graphics/Paint;)V")
-        play.addInstructions(0, """
-            iget-object v0, p0, $PLAY_ICON->â:Landroid/graphics/Paint;
-            invoke-static {p0, v0}, $PLAYBACK->updatePlayIcon(${DRAWABLE}Landroid/graphics/Paint;)V
-        """)
+        val waveState = "$WAVE->ȁ:Z"
+        val observer = method("stato di riproduzione della barra MD3", "Lϲ͐;",
+            "invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", waveState, "$WAVE->ă:J")
+        val stateWrite = observer.implementation!!.instructions.indices.singleOrNull { index ->
+            val instruction = observer.implementation!!.instructions[index]
+            instruction.opcode == Opcode.IPUT_BOOLEAN &&
+                (instruction as? ReferenceInstruction)?.reference?.toString() == waveState
+        } ?: throw PatchException("Fingerprint stato della barra MD3: scrittura assente o ambigua")
+        val stateRegisters = observer.implementation!!.instructions[stateWrite] as TwoRegisterInstruction
+        observer.addInstruction(stateWrite + 1,
+            "invoke-static {v${stateRegisters.registerB}, v${stateRegisters.registerA}}, $PLAYBACK->trackState(${DRAWABLE}Z)V")
         val playback = method("stato di Riproduci/Pausa del player classico", PLAY_ICON, "à(ZZ)V",
             "$PLAY_ICON->å:Z", "$PLAY_ICON->á()V")
-        playback.addInstruction(0, "invoke-static {p0, p1}, $PLAYBACK->playState(${DRAWABLE}Z)V")
+        playback.addInstruction(0, "invoke-static {p0, p1}, $PLAYBACK->playIconState(${DRAWABLE}Z)V")
     }
 }

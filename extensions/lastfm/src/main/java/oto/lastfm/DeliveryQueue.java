@@ -36,6 +36,10 @@ public final class DeliveryQueue {
     public Result sendFirst(String account, Sender sender) {
         Entry entry = store.first(account);
         if (entry == null) return Result.SENT;
+        return send(account, entry, sender);
+    }
+
+    Result send(String account, Entry entry, Sender sender) {
         if (!Objects.equals(account, entry.account)) throw new IllegalStateException("Outbox account mismatch");
         Result result;
         try {

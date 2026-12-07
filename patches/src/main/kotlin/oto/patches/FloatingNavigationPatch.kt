@@ -56,6 +56,7 @@ val floatingNavigationPatch = patch(
             "invoke-static/range {p0 .. p0}, $NAV_STYLE->selectionChanged(Landroid/view/View;)V")
         val feedback = method("feedback al tocco della scheda inferiore", NAV_ITEM, "á()V",
             NATIVE_BACKGROUND, "Landroid/view/View;->setDefaultFocusHighlightEnabled(Z)V",
+            "Landroid/view/View;->setForeground(Landroid/graphics/drawable/Drawable;)V",
             "Landroid/graphics/drawable/RippleDrawable;-><init>(Landroid/content/res/ColorStateList;Landroid/graphics/drawable/Drawable;Landroid/graphics/drawable/Drawable;)V")
         feedback.addInstruction(feedback.uniqueReturn("feedback al tocco della scheda inferiore"),
             "invoke-static/range {p0 .. p0}, $NAV_STYLE->feedbackChanged(Landroid/view/View;)V")

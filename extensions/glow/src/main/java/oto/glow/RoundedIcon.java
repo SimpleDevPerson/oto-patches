@@ -19,8 +19,6 @@ final class RoundedIcon extends DrawableWrapper {
 
     private static final String STEP_BACKWARD =
             "M31.1 64.03c-17.67 0-31.1 14.33-31.1 32v319.9c0 17.67 14.33 32 32 32C49.67 447.1 64 433.6 64 415.1V96.03C64 78.36 49.67 64.03 31.1 64.03zM267.5 71.41l-192 159.1C67.82 237.8 64 246.9 64 256c0 9.094 3.82 18.18 11.44 24.62l192 159.1c20.63 17.12 52.51 2.75 52.51-24.62v-319.9c0-27.37-31.88-41.75-52.51-24.62z";
-    private static final String NEXT_PATH =
-            "M288.9 64.03c17.67 0 31.1 14.33 31.1 32v319.9c0 17.67-14.33 32-32 32-17.67 0-32-14.33-32-32V96.03c0-17.67 14.33-32 32.9-32zM52.5 71.41l192 159.1c7.68 6.36 11.5 15.45 11.5 24.62 0 9.094-3.82 18.18-11.44 24.62l-192 159.1C31.93 455.9 0 441.5 0 414.1v-319.9c0-27.37 31.88-41.75 52.51-24.62z";
     private static final String SHUFFLE_PATH =
             "M403.8 34.4c12-5 25.7-2.2 34.9 6.9l64 64c6 6 9.4 14.1 9.4 22.6s-3.4 16.6-9.4 22.6l-64 64c-9.2 9.2-22.9 11.9-34.9 6.9s-19.8-16.6-19.8-29.6l0-32-32 0c-10.1 0-19.6 4.7-25.6 12.8L284 229.3 244 176l31.2-41.6C293.3 110.2 321.8 96 352 96l32 0 0-32c0-12.9 7.8-24.6 19.8-29.6zM164 282.7L204 336l-31.2 41.6C154.7 401.8 126.2 416 96 416l-64 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l64 0c10.1 0 19.6-4.7 25.6-12.8L164 282.7zm274.6 188c-9.2 9.2-22.9 11.9-34.9 6.9s-19.8-16.6-19.8-29.6l0-32-32 0c-30.2 0-58.7-14.2-76.8-38.4L121.6 172.8c-6-8.1-15.5-12.8-25.6-12.8l-64 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l64 0c30.2 0 58.7 14.2 76.8 38.4L326.4 339.2c6 8.1 15.5 12.8 25.6 12.8l32 0 0-32c0-12.9 7.8-24.6 19.8-29.6s25.7-2.2 34.9 6.9l64 64c6 6 9.4 14.1 9.4 22.6s-3.4 16.6-9.4 22.6l-64 64z";
     private static final String REPEAT_PATH =
@@ -37,22 +35,20 @@ final class RoundedIcon extends DrawableWrapper {
     private ColorStateList colors = ColorStateList.valueOf(Color.WHITE);
     private ColorFilter colorFilter;
 
-    RoundedIcon(Drawable original, Shape shape, android.content.res.Resources ignored) {
+    RoundedIcon(Drawable original, Shape shape) {
         super(original);
         this.shape = shape;
         String data;
         viewportWidth = shape == Shape.PREVIOUS || shape == Shape.NEXT ? 320f : 512f;
         switch (shape) {
-            case PREVIOUS: data = STEP_BACKWARD; break;
-            case NEXT: data = NEXT_PATH; break;
+            case PREVIOUS:
+            case NEXT: data = STEP_BACKWARD; break;
             case SHUFFLE: data = SHUFFLE_PATH; break;
             case REPEAT: data = REPEAT_PATH; break;
             default: data = HEART_PATH;
         }
         path = parsePath(data);
     }
-
-    boolean hasFontAwesomeVector() { return path != null; }
 
     @Override public void draw(Canvas canvas) {
         if (!GlowPlayback.useRoundedIcons() || path == null) {
@@ -71,6 +67,10 @@ final class RoundedIcon extends DrawableWrapper {
         canvas.save();
         canvas.translate(dx, dy);
         canvas.scale(scale, scale);
+        if (shape == Shape.NEXT) {
+            canvas.translate(viewportWidth, 0);
+            canvas.scale(-1, 1);
+        }
         canvas.drawPath(path, paint);
         canvas.restore();
     }

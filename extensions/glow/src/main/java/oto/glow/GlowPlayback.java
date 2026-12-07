@@ -3,9 +3,12 @@ package oto.glow;
 import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
 import android.view.View;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.ImageView;
 import android.widget.SeekBar;
 import java.lang.ref.WeakReference;
@@ -22,9 +25,9 @@ public final class GlowPlayback {
     private static final int FAVOURITE = 0x7f0a035c;
     private static final int SHUFFLE = 0x7f0a05bb;
     private static final int REPEAT = 0x7f0a0531;
-    private static final Set<Drawable> PROGRESS_DRAWABLES = Collections.newSetFromMap(new WeakHashMap<>());
-    private static final Map<Drawable, WeakReference<ClassicTrack>> CLASSIC_TRACKS = new WeakHashMap<>();
-    private static final Map<Drawable, WeakReference<ClassicTrack>> CLASSIC_PLAY_ICONS = new WeakHashMap<>();
+    private static final Map<Drawable, WeakReference<Track>> TRACKS = new WeakHashMap<>();
+    private static final Map<Drawable, WeakReference<Track>> PLAY_ICONS = new WeakHashMap<>();
+    private static final Path WAVE_PATH = new Path();
     private static final Set<Drawable> ROUNDABLE_ICONS = Collections.newSetFromMap(new WeakHashMap<>());
     private static boolean squiggly;
     private static boolean roundedIcons;
@@ -32,38 +35,33 @@ public final class GlowPlayback {
     private GlowPlayback() {}
 
     public static void attach(View root) {
+        attachTrack(root, null);
+    }
+
+    public static void attachClassic(View root, Drawable original) {
+        attachTrack(root, original);
+    }
+
+    private static void attachTrack(View root, Drawable original) {
         if (root == null) return;
         GlowSettings.apply(root.getContext());
         SeekBar seek = root.findViewById(PROGRESS);
         if (seek != null && seek.getProgressDrawable() != null) {
-            Drawable track = seek.getProgressDrawable();
-            PROGRESS_DRAWABLES.add(track);
-            track.invalidateSelf();
+            Drawable wave = seek.getProgressDrawable();
+            Track track = new Track(seek, original, wave);
+            seek.setTag(PROGRESS, track);
+            WeakReference<Track> reference = new WeakReference<>(track);
+            TRACKS.put(wave, reference);
+            ImageView play = root.findViewById(PLAY_PAUSE);
+            if (original != null && play != null && play.getDrawable() != null) {
+                PLAY_ICONS.put(play.getDrawable(), reference);
+            }
+            track.applyStyle();
         }
-        attachIcons(root);
-    }
-
-    public static void attachClassic(View root, Drawable original) {
-        GlowSettings.apply(root.getContext());
-        android.util.Log.i("OtoGlow", "attached classic player, rounded=" + roundedIcons);
-        SeekBar seek = root.findViewById(PROGRESS);
-        ImageView play = root.findViewById(PLAY_PAUSE);
-        Drawable wave = seek.getProgressDrawable();
-        PROGRESS_DRAWABLES.add(wave);
-        ClassicTrack track = new ClassicTrack(seek, original, wave);
-        seek.setTag(PROGRESS, track);
-        WeakReference<ClassicTrack> reference = new WeakReference<>(track);
-        CLASSIC_TRACKS.put(wave, reference);
-        CLASSIC_PLAY_ICONS.put(play.getDrawable(), reference);
-        track.applyStyle();
         attachIcons(root);
     }
 
     private static void attachIcons(View root) {
-        ImageView play = root.findViewById(PLAY_PAUSE);
-        if (play != null && play.getDrawable() != null) {
-            play.getDrawable().invalidateSelf();
-        }
         wrap(root, PREVIOUS, RoundedIcon.Shape.PREVIOUS);
         wrap(root, NEXT, RoundedIcon.Shape.NEXT);
         wrap(root, FAVOURITE, RoundedIcon.Shape.FAVOURITE);
@@ -76,9 +74,8 @@ public final class GlowPlayback {
         if (view == null) return;
         Drawable original = view.getDrawable();
         if (original == null || original instanceof RoundedIcon) return;
-        RoundedIcon icon = new RoundedIcon(original, shape, root.getResources());
+        RoundedIcon icon = new RoundedIcon(original, shape);
         view.setImageDrawable(icon);
-        android.util.Log.i("OtoGlow", "wrapped control " + id + ", vector=" + icon.hasFontAwesomeVector());
         // ImageView detaches the old drawable from its callback when installing the wrapper.
         original.setCallback(icon);
         ROUNDABLE_ICONS.add(icon);
@@ -87,9 +84,8 @@ public final class GlowPlayback {
     static void configure(boolean wave, boolean icons) {
         if (squiggly != wave) {
             squiggly = wave;
-            for (Drawable track : PROGRESS_DRAWABLES) track.invalidateSelf();
-            for (WeakReference<ClassicTrack> reference : CLASSIC_TRACKS.values()) {
-                ClassicTrack track = reference.get();
+            for (WeakReference<Track> reference : TRACKS.values()) {
+                Track track = reference.get();
                 if (track != null) track.applyStyle();
             }
         }
@@ -99,121 +95,159 @@ public final class GlowPlayback {
         }
     }
 
-    public static boolean useStraight(Drawable track) {
-        return !squiggly && PROGRESS_DRAWABLES.contains(track);
+    public static boolean shouldInvalidateLevel(Drawable wave) {
+        return trackFor(wave) != null;
     }
 
-    public static boolean drawStraight(Drawable track, Canvas canvas, Paint elapsed, Paint remaining) {
-        if (!PROGRESS_DRAWABLES.contains(track)) return false;
-        Rect bounds = track.getBounds();
-        float progressX = bounds.left + bounds.width() * (track.getLevel() / 10000f);
-        float y = bounds.centerY();
-        if (squiggly) {
-            float amplitude = Math.max(1f, bounds.height() * 0.42f);
-            drawSquigglySegment(canvas, bounds.left, y - amplitude, progressX, y + amplitude, 0f, 0f, elapsed);
-            drawSquigglySegment(canvas, progressX, y - amplitude, bounds.right, y + amplitude, 0f, 0f, remaining);
-            return true;
-        }
+    public static boolean drawTrack(Drawable wave, Canvas canvas, Paint elapsed, Paint remaining) {
+        Track track = trackFor(wave);
+        if (track == null) return false;
+        Rect bounds = wave.getBounds();
+        float progressX = bounds.left + bounds.width() * (wave.getLevel() / 10000f);
+        float y = bounds.exactCenterY();
         canvas.drawLine(progressX, y, bounds.right, y, remaining);
-        if (progressX > bounds.left) canvas.drawLine(bounds.left, y, progressX, y, elapsed);
-        return true;
-    }
-
-    /** Draw one elapsed or remaining segment of Oto's custom MediaSeekBar as a wave. */
-    public static boolean drawSquigglySegment(Canvas canvas, float left, float top, float right,
-            float bottom, float leftRadius, float rightRadius, Paint paint) {
-        if (!squiggly) return false;
-        if (right <= left) return true;
-        float height = Math.max(1f, bottom - top);
-        float center = (top + bottom) / 2f;
-        float amplitude = Math.max(1f, height * 0.42f);
-        float stroke = Math.max(1.5f, height * 0.34f);
-        float period = Math.max(12f, height * 4.5f);
-        float phase = android.os.SystemClock.uptimeMillis() * 0.0025f;
-        Paint.Style oldStyle = paint.getStyle();
-        Paint.Cap oldCap = paint.getStrokeCap();
-        float oldWidth = paint.getStrokeWidth();
-        android.graphics.Path path = new android.graphics.Path();
-        path.moveTo(left, center + (float) Math.sin(left / period * Math.PI * 2f + phase) * amplitude);
-        for (float x = left + period / 10f; x < right; x += period / 10f) {
-            float y = center + (float) Math.sin(x / period * Math.PI * 2f + phase) * amplitude;
-            path.lineTo(x, y);
+        if (progressX > bounds.left
+                && !drawElapsedWave(track, canvas, bounds.left, progressX, y, bounds.height(),
+                        elapsed.getStrokeWidth(), elapsed)) {
+            canvas.drawLine(bounds.left, y, progressX, y, elapsed);
         }
-        path.lineTo(right, center + (float) Math.sin(right / period * Math.PI * 2f + phase) * amplitude);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setStrokeWidth(stroke);
-        canvas.drawPath(path, paint);
-        paint.setStrokeWidth(oldWidth);
-        paint.setStrokeCap(oldCap);
-        paint.setStyle(oldStyle);
         return true;
     }
 
-    public static void updatePlayIcon(Drawable icon, Paint paint) {
-        // Oto animates this drawable between its own play and pause paths.
+    public static boolean drawSquigglySegment(SeekBar seek, Canvas canvas, float left, float top, float right,
+            float bottom, float leftRadius, float rightRadius, Paint paint) {
+        if (!(seek.getTag(PROGRESS) instanceof Track)) return false;
+        Track track = (Track) seek.getTag(PROGRESS);
+        float height = bottom - top;
+        return drawElapsedWave(track, canvas, left, right, (top + bottom) / 2f, height, height, paint);
+    }
+
+    private static boolean drawElapsedWave(Track track, Canvas canvas, float left, float right,
+            float center, float trackHeight, float straightStroke, Paint paint) {
+        float amount = track.waveAmount;
+        if (!squiggly || amount <= 0f || right <= left) return false;
+        float height = Math.max(trackHeight, 5 * track.seek.getResources().getDisplayMetrics().density);
+        float waveStroke = Math.max(straightStroke, height * 0.58f);
+        float stroke = straightStroke + (waveStroke - straightStroke) * amount;
+        drawWave(canvas, left, right, center, height, stroke, amount, paint, track.phase());
+        track.requestFrame();
+        return true;
+    }
+
+    private static void drawWave(Canvas canvas, float left, float right, float center,
+            float height, float waveStroke, float amount, Paint paint, float phase) {
+        float amplitude = height * 1.15f * amount;
+        float period = height * 5.2f;
+        double frequency = 2 * Math.PI / period;
+        WAVE_PATH.rewind();
+        WAVE_PATH.moveTo(left, center);
+        for (float x = left + period / 12f; x < right; x += period / 12f) {
+            float taper = Math.min(1f, 4f * Math.min(x - left, right - x) / period);
+            WAVE_PATH.lineTo(x, center + (float) Math.sin(x * frequency + phase) * amplitude * taper);
+        }
+        WAVE_PATH.lineTo(right, center);
+        Paint.Style style = paint.getStyle();
+        Paint.Cap cap = paint.getStrokeCap();
+        float stroke = paint.getStrokeWidth();
+        try {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(waveStroke);
+            canvas.drawPath(WAVE_PATH, paint);
+        } finally {
+            paint.setStrokeWidth(stroke);
+            paint.setStrokeCap(cap);
+            paint.setStyle(style);
+        }
     }
 
     static boolean useRoundedIcons() {
         return roundedIcons;
     }
 
-    public static void playState(Drawable playIcon, boolean playing) {
-        WeakReference<ClassicTrack> reference = CLASSIC_PLAY_ICONS.get(playIcon);
-        ClassicTrack track = reference == null ? null : reference.get();
+    public static void playIconState(Drawable icon, boolean playing) {
+        WeakReference<Track> reference = PLAY_ICONS.get(icon);
+        Track track = reference == null ? null : reference.get();
         if (track != null) track.setPlaying(playing);
     }
 
-    public static float classicAmplitude(Drawable wave) {
-        ClassicTrack track = classicTrack(wave);
-        return track == null ? -1f : track.amplitude;
+    public static void trackState(Drawable wave, boolean playing) {
+        Track track = trackFor(wave);
+        if (track != null) track.setPlaying(playing);
     }
 
-    public static boolean classicPlaying(Drawable wave) {
-        ClassicTrack track = classicTrack(wave);
-        return track != null && track.playing;
-    }
-
-    private static ClassicTrack classicTrack(Drawable wave) {
-        WeakReference<ClassicTrack> reference = CLASSIC_TRACKS.get(wave);
+    private static Track trackFor(Drawable wave) {
+        WeakReference<Track> reference = TRACKS.get(wave);
         return reference == null ? null : reference.get();
     }
 
-    private static final class ClassicTrack {
+    private static final class Track {
+        private static final long PERIOD_MS = 2500;
+        private static final long MORPH_MS = 320;
         private final SeekBar seek;
         private final Drawable original;
         private final Drawable wave;
         private boolean playing;
-        private float amplitude;
-        private ValueAnimator animation;
+        private long started;
+        private long offset;
+        private float waveAmount;
+        private ValueAnimator morph;
 
-        ClassicTrack(SeekBar seek, Drawable original, Drawable wave) {
+        Track(SeekBar seek, Drawable original, Drawable wave) {
             this.seek = seek;
             this.original = original;
             this.wave = wave;
         }
 
         void applyStyle() {
-            Drawable target = squiggly ? wave : original;
-            if (seek.getProgressDrawable() != target) seek.setProgressDrawable(target);
-            if (squiggly) {
-                wave.setLevel(Math.round(10000f * seek.getProgress() / Math.max(1, seek.getMax())));
-                wave.invalidateSelf();
+            if (morph != null) {
+                morph.cancel();
+                morph = null;
             }
+            waveAmount = playing ? 1f : 0f;
+            Drawable target = squiggly || original == null ? wave : original;
+            if (seek.getProgressDrawable() != target) seek.setProgressDrawable(target);
+            if (target == wave) {
+                wave.setLevel(Math.round(10000f * seek.getProgress() / Math.max(1, seek.getMax())));
+            }
+            seek.invalidate();
         }
 
         void setPlaying(boolean active) {
             if (playing == active) return;
+            long now = SystemClock.uptimeMillis();
+            if (active) started = now;
+            else offset = (offset + now - started) % PERIOD_MS;
             playing = active;
-            if (animation != null) animation.cancel();
-            animation = ValueAnimator.ofFloat(amplitude, active ? 1f : 0f);
-            animation.setDuration(active ? 800L : 550L);
-            if (active) animation.setStartDelay(60L);
-            animation.addUpdateListener(value -> {
-                amplitude = (float) value.getAnimatedValue();
-                if (squiggly) wave.invalidateSelf();
+            if (morph != null) morph.cancel();
+            float target = active ? 1f : 0f;
+            if (!squiggly || !ValueAnimator.areAnimatorsEnabled() || waveAmount == target) {
+                morph = null;
+                waveAmount = target;
+                if (squiggly) seek.invalidate();
+                return;
+            }
+            morph = ValueAnimator.ofFloat(waveAmount, target);
+            morph.setDuration(MORPH_MS);
+            morph.setInterpolator(new AccelerateDecelerateInterpolator());
+            morph.addUpdateListener(animation -> {
+                waveAmount = (float) animation.getAnimatedValue();
+                seek.invalidate();
             });
-            animation.start();
+            morph.start();
+        }
+
+        boolean animating() {
+            return playing && ValueAnimator.areAnimatorsEnabled();
+        }
+
+        float phase() {
+            long time = offset + (animating() ? SystemClock.uptimeMillis() - started : 0);
+            return (float) ((time % PERIOD_MS) * (2 * Math.PI / PERIOD_MS));
+        }
+
+        void requestFrame() {
+            if (animating() && seek.isShown()) seek.postInvalidateOnAnimation();
         }
     }
 }

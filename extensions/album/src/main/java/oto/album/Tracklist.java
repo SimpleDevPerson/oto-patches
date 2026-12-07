@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 
 final class Tracklist {
     private static final Pattern SPACES = Pattern.compile("[\\p{Z}\\s]+");
+    private static final Pattern CREDIT_JOIN = Pattern.compile("\\s*[,;&]\\s*|\\s+(?:feat(?:uring)?|ft)\\.?\\s+");
 
     private Tracklist() {}
 
@@ -20,6 +21,10 @@ final class Tracklist {
         if (value == null) return "";
         String text = Normalizer.normalize(value, Normalizer.Form.NFKC).replace('’', '\'');
         return SPACES.matcher(text).replaceAll(" ").trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static Credit trackCredit(String title, String artist) {
+        return new Credit(title, CREDIT_JOIN.matcher(normalize(artist)).replaceAll(";"));
     }
 
     static final class Credit {
@@ -71,7 +76,7 @@ final class Tracklist {
 
         LocalTrack(long id, String title, String artist, int disc, int number, long duration) {
             this.id = id;
-            this.credit = new Credit(title, artist);
+            this.credit = trackCredit(title, artist);
             this.disc = disc;
             this.number = number;
             this.duration = duration;
@@ -91,7 +96,6 @@ final class Tracklist {
     }
 
     static List<Addition> additions(List<CatalogTrack> catalog, List<LocalTrack> album, List<LocalTrack> library) {
-        Map<Credit, List<LocalTrack>> albumByCredit = index(album);
         Map<Long, Integer> albumPositions = new HashMap<>();
         Set<Long> albumIds = new HashSet<>();
         for (int i = 0; i < album.size(); i++) {
@@ -100,23 +104,8 @@ final class Tracklist {
         }
 
         Set<Long> used = new HashSet<>();
-        LocalTrack[] anchors = new LocalTrack[catalog.size()];
-        int overlap = 0;
-        boolean singleDisc = album.stream().noneMatch(entry -> entry.disc > 1);
-        for (int i = 0; i < catalog.size(); i++) {
-            CatalogTrack track = catalog.get(i);
-            LocalTrack local = choose(albumByCredit.get(new Credit(track.title, track.artist)), track, used, true);
-            // Some local album tags omit guest artists. A unique title at the same disc/track position
-            // can identify an existing album row, but never substitute an unrelated file from the library.
-            if (local == null && singleDisc) {
-                local = sameAlbumPosition(catalog, album, track, used);
-            }
-            if (local == null) continue;
-            used.add(local.id);
-            anchors[i] = local;
-            overlap++;
-        }
-        if (overlap == 0) return List.of();
+        LocalTrack[] anchors = matchAlbum(catalog, album, used);
+        if (used.isEmpty()) return List.of();
 
         Map<Credit, List<LocalTrack>> libraryByCredit = index(library);
         used.addAll(albumIds);
@@ -124,7 +113,7 @@ final class Tracklist {
         for (int i = 0; i < catalog.size(); i++) {
             if (anchors[i] != null) continue;
             CatalogTrack track = catalog.get(i);
-            LocalTrack local = choose(libraryByCredit.get(new Credit(track.title, track.artist)), track, used, false);
+            LocalTrack local = choose(libraryByCredit.get(trackCredit(track.title, track.artist)), track, used, false);
             files[i] = local;
             if (local != null) used.add(local.id);
         }
@@ -144,6 +133,35 @@ final class Tracklist {
         return additions;
     }
 
+    static int overlap(List<CatalogTrack> catalog, List<LocalTrack> album) {
+        Set<Long> used = new HashSet<>();
+        matchAlbum(catalog, album, used);
+        return used.size();
+    }
+
+    private static LocalTrack[] matchAlbum(List<CatalogTrack> catalog, List<LocalTrack> album, Set<Long> used) {
+        Map<Credit, List<LocalTrack>> byCredit = index(album);
+        LocalTrack[] anchors = new LocalTrack[catalog.size()];
+        for (int i = 0; i < catalog.size(); i++) {
+            CatalogTrack track = catalog.get(i);
+            LocalTrack local = choose(byCredit.get(trackCredit(track.title, track.artist)), track, used, true);
+            if (local != null) {
+                used.add(local.id);
+                anchors[i] = local;
+            }
+        }
+        // Match simplified credits by title and position only among files already in this album.
+        for (int i = 0; i < catalog.size(); i++) {
+            if (anchors[i] != null) continue;
+            LocalTrack local = sameAlbumPosition(catalog, album, catalog.get(i), used);
+            if (local != null) {
+                used.add(local.id);
+                anchors[i] = local;
+            }
+        }
+        return anchors;
+    }
+
     private static Map<Credit, List<LocalTrack>> index(List<LocalTrack> tracks) {
         Map<Credit, List<LocalTrack>> result = new HashMap<>();
         for (LocalTrack track : tracks) {
@@ -155,9 +173,12 @@ final class Tracklist {
     private static LocalTrack sameAlbumPosition(List<CatalogTrack> catalog, List<LocalTrack> album,
             CatalogTrack track, Set<Long> used) {
         String title = normalize(track.title);
-        if (catalog.stream().filter(entry -> normalize(entry.title).equals(title)).count() != 1) return null;
+        if (track.number <= 0 || title.isEmpty() ||
+                catalog.stream().filter(entry -> discMatches(entry.disc, track.disc) &&
+                        normalize(entry.title).equals(title)).count() != 1) return null;
         for (LocalTrack local : album) {
-            if (local.number == track.number && local.credit.title.equals(title) && !used.contains(local.id)) return local;
+            if (discMatches(local.disc, track.disc) && local.number == track.number &&
+                    local.credit.title.equals(title) && !used.contains(local.id)) return local;
         }
         return null;
     }

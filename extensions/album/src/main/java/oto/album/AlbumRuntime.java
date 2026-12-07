@@ -36,6 +36,7 @@ public final class AlbumRuntime {
     private static final ExecutorService LOOKUP = Executors.newSingleThreadExecutor();
     private static final Map<Object, Page> PAGES = new IdentityHashMap<>();
     private static final Map<Tracklist.Credit, List<Tracklist.CatalogTrack>> CATALOG = new LinkedHashMap<>(16, .75f, true);
+    private static final Set<Tracklist.Credit> IN_FLIGHT = new HashSet<>();
     private static final Map<Tracklist.Credit, Long> NEXT_LOOKUP = new LinkedHashMap<>();
     private static final int CATALOG_SIZE = 64;
     private static SharedPreferences disk;
@@ -116,26 +117,40 @@ public final class AlbumRuntime {
 
     private static void lookupIfMissing(Page page, String album, String artist) {
         long now = SystemClock.elapsedRealtime();
-        if (NEXT_LOOKUP.getOrDefault(page.key, 0L) > now) return;
-        NEXT_LOOKUP.put(page.key, now + 30_000);
-        if (NEXT_LOOKUP.size() > CATALOG_SIZE) NEXT_LOOKUP.remove(NEXT_LOOKUP.keySet().iterator().next());
-        LOOKUP.execute(() -> lookup(page, album, artist));
+        if (NEXT_LOOKUP.getOrDefault(page.key, 0L) > now || !IN_FLIGHT.add(page.key)) return;
+        LOOKUP.execute(() -> {
+            List<Tracklist.CatalogTrack> tracks = List.of();
+            try {
+                tracks = lookup(page.songs, album, artist);
+            } finally {
+                List<Tracklist.CatalogTrack> result = tracks;
+                MAIN.post(() -> {
+                    IN_FLIGHT.remove(page.key);
+                    if (CATALOG.containsKey(page.key)) return;
+                    if (!result.isEmpty()) {
+                        save(page.key, result);
+                    } else {
+                        NEXT_LOOKUP.put(page.key, SystemClock.elapsedRealtime() + 30_000);
+                        if (NEXT_LOOKUP.size() > CATALOG_SIZE) {
+                            NEXT_LOOKUP.remove(NEXT_LOOKUP.keySet().iterator().next());
+                        }
+                    }
+                });
+            }
+        });
     }
 
-    private static void lookup(Page page, String album, String artist) {
-        if (page.closed) return;
-        Song first = page.songs.get(0);
+    private static List<Tracklist.CatalogTrack> lookup(List<Song> songs, String album, String artist) {
+        Song first = songs.get(0);
         int trackTotal = first.getTrackTotal();
-        if (page.songs.stream().anyMatch(song -> song.getDiscNumber() > 1)) trackTotal = 0;
-        Set<Tracklist.Credit> local = new HashSet<>();
-        for (Song song : page.songs) local.add(new Tracklist.Credit(song.getTitle(), song.getArtistName()));
+        if (songs.stream().anyMatch(song -> song.getDiscNumber() > 1)) trackTotal = 0;
+        List<Tracklist.LocalTrack> local = new ArrayList<>(songs.size());
+        for (Song song : songs) local.add(model(song));
         try {
             List<Tracklist.CatalogTrack> tracks = MusicBrainz.find(album, artist, first.getYear(), trackTotal,
-                    local, () -> page.closed);
+                    local, Thread.currentThread()::isInterrupted);
             Log.d("OtoAlbumTracks", "Tracce ricevute da MusicBrainz: " + tracks.size());
-            if (!tracks.isEmpty()) MAIN.post(() -> {
-                if (!CATALOG.containsKey(page.key)) save(page.key, tracks);
-            });
+            return tracks;
         } catch (MusicBrainz.HttpError error) {
             Log.w("OtoAlbumTracks", "Catalogo MusicBrainz non disponibile: HTTP " + error.status);
         } catch (IOException | JSONException error) {
@@ -143,6 +158,7 @@ public final class AlbumRuntime {
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
         }
+        return List.of();
     }
 
     // Keep album-scoped actions, including editing and deletion, scoped to the real album.

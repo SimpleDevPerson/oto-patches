@@ -1,6 +1,6 @@
 # Oto Music Patches
 
-Patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.1.1.mpp`.
+Patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.1.2.mpp`.
 
 | Patch | Comportamento |
 | --- | --- |
@@ -55,7 +55,7 @@ Morphe Desktop 2.6.3 accetta l’APKM fornito, fonde i 36 moduli e produce un AP
 
 ```powershell
 $apkm = (Resolve-Path -LiteralPath (Read-Host 'Percorso del file APKM di Oto Music 5.1.8')).Path
-$mpp = (Resolve-Path .\build\libs\oto-patches-1.1.1.mpp).Path
+$mpp = (Resolve-Path .\build\libs\oto-patches-1.1.2.mpp).Path
 java -jar $cli list-patches --patches $mpp --with-versions --with-packages
 $verify = @('--exclusive', '--validate', "--verify-with-sdk=$sdk", '-p', $mpp)
 java -jar $cli patch @verify -e 'Coda prioritaria' -o "$work\queue.apk" -r "$work\queue.json" $apkm
@@ -71,7 +71,7 @@ L'output e la firma di test si trovano nella cartella temporanea. Usa un emulato
 
 ## Personalizzazione tema Glow
 
-In **Impostazioni → In riproduzione → Personalizzazione tema Glow**, **Barra di avanzamento ondulata** usa la barra di Material You e si anima durante la riproduzione. È attiva dopo il primo avvio della versione 1.1.1; puoi disattivarla in qualsiasi momento. **Icone arrotondate** aggiorna Precedente, Successivo, Shuffle, Ripeti e Preferiti. Entrambe le opzioni si applicano al tema Glow.
+In **Impostazioni → In riproduzione → Personalizzazione tema Glow**, **Barra di avanzamento ondulata** anima solo il tratto a sinistra dell’indicatore durante la riproduzione. Le onde crescono gradualmente quando il brano parte e si appiattiscono quando lo metti in pausa. Il tratto a destra resta dritto. L’opzione è attiva dopo il primo avvio della versione 1.1.1 e puoi disattivarla in qualsiasi momento. **Icone arrotondate** aggiorna Precedente, Successivo, Shuffle, Ripeti e Preferiti. Entrambe le opzioni si applicano al tema Glow.
 
 Le icone Shuffle, Repeat e Heart usano i tracciati SVG originali di Font Awesome Free 6.7.2. Precedente e Successivo usano i tracciati originali Font Awesome Free del simbolo Step Backward, con riflessione orizzontale per Successivo. Le icone sono distribuite secondo CC BY 4.0. Fonte e attribuzione sono indicate qui: [Font Awesome Free](https://github.com/FortAwesome/Font-Awesome).
 
@@ -87,7 +87,7 @@ Apri **Impostazioni → Temi e colori → Barra di navigazione e player**, sotto
 
 **Vetro satinato della barra**, subito sotto il glow, aggiunge una grana fine alla barra fluttuante. Su Android 12 e successivi sfoca il contenuto dietro la pillola. Sulle versioni precedenti la barra usa la grana e la trasparenza.
 
-Apri la schermata principale e passa fra le schede inferiori. La pillola usa le icone del menu nativo e mette in risalto la scheda attiva con una capsula neutra. Tocca o tieni premuta un’icona per verificare che l’effetto al tocco resti nella pillola. TalkBack continua a leggere i nomi delle schede. Prova il tema chiaro e scuro, la navigazione a gesti e a tre pulsanti, quindi espandi e richiudi il player per verificare la transizione.
+Apri la schermata principale e passa fra le schede inferiori. La pillola usa le icone del menu nativo e mette in risalto la scheda attiva con una capsula neutra. Il tocco e la pressione prolungata illuminano una capsula delle stesse dimensioni e forma dell’indicatore della scheda attiva. TalkBack continua a leggere i nomi delle schede. Prova il tema chiaro e scuro, la navigazione a gesti e a tre pulsanti, quindi espandi e richiudi il player per verificare la transizione.
 
 ## Copertine per Collegamento al telefono
 
@@ -99,7 +99,7 @@ Apri **Album** e seleziona un album locale con alcuni brani già indicizzati. La
 
 Per provare, tieni il primo e l’ultimo brano sotto il nome dell’album. Tieni un brano intermedio sotto il nome della pubblicazione come singolo, con titolo e artista corrispondenti. Lascia un altro brano intermedio assente. Nella scheda dell’album il singolo deve essere riproducibile nella sua posizione e la traccia assente deve apparire in grigio con **Non disponibile**. **Riproduci** e **Casuale** includono il singolo e saltano le righe grigie. Il matching normalizza maiuscole, spazi e Unicode. In caso di più file con gli stessi crediti, preferisce la durata più vicina a quella di catalogo.
 
-Le righe grigie usano il layout nativo dei brani. La prima ricerca parte appena si apre l’album. Dopo il primo caricamento, Oto Music Patch può riaprire la tracklist anche offline e dopo il riavvio. La cache conserva fino a 64 album per 30 giorni.
+Le righe grigie usano il layout nativo dei brani. La prima ricerca parte appena si apre l’album. La patch riconosce le variazioni nel separatore dei crediti, per esempio una virgola al posto di «feat.». Per i brani già dentro l’album può usare anche titolo, disco e posizione quando il file omette un ospite. Dopo il primo caricamento, Oto Music Patch può riaprire la tracklist anche offline e dopo il riavvio. La cache conserva fino a 64 album per 30 giorni.
 
 ## Coda prioritaria
 
@@ -135,9 +135,9 @@ Le opzioni di Last.fm sono state confrontate con la patch Scrobbling per YouTube
 | --- | --- |
 | Identità input | SHA-256 APKM `bb01ef8ee44ed3ff77036a1c819c23315331c25f8827076f2f27b8ac8ef6e25e`. SHA-256 del base APK `0afb5611ab5fcb10513f34d0691b6f636d57110b998d59e38f7dc32f7fb82cd1`. |
 | Analisi input | Manifest, tabella risorse, `classes.dex` e `classes2.dex` ispezionati fuori dal progetto. I fingerprint verificano descrittori, riferimenti e cardinalità dei punti di inserimento. |
-| Test automatizzati | 190 asserzioni JVM, comprese la scelta del primo brano, la precedenza per genere e lo spostamento del confine della coda. Un server finto verifica accesso, scrobbling, classifiche per periodo, risposte vuote ed errori del profilo Last.fm. |
+| Test automatizzati | 196 asserzioni JVM, compresi l’ordine della coda e il confronto tra crediti con separatori diversi negli album. Un server finto verifica accesso, scrobbling, classifiche per periodo, risposte vuote ed errori del profilo Last.fm. |
 | Applicazione APKM | Morphe e Android SDK hanno verificato **Personalizzazione tema Glow** singolarmente e la copia con tutte e sei le patch e package separato. Rapporti JSON e log in `$work`. |
-| Dispositivo | La copia con package separato è stata installata e avviata su Android. La scheda di un album di prova ha mostrato come **Non disponibile** le tracce mancanti recuperate da MusicBrainz. La corrispondenza con i singoli è coperta dai test JVM. L’ultima verifica della barra ondulata sul telefono non è riuscita: il dispositivo non era più disponibile via ADB. |
+| Dispositivo | La copia con package separato è stata installata e avviata su Android. La prova della pressione prolungata ha confermato che il feedback ha lo stesso contorno dell’indicatore della scheda attiva. In una prova della barra Glow, l’onda si è animata a sinistra mentre il tratto a destra è rimasto dritto. La transizione graduale e il caricamento dal vivo delle tracce mancanti di «2001» restano da verificare sul telefono. |
 | Account Last.fm reale | Il collegamento e la visualizzazione delle statistiche con un account reale restano da verificare su Android. |
 
 Sulla copia Android verifica l’avvio e ripeti questi scenari con file locali.

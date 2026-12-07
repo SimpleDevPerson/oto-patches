@@ -156,12 +156,14 @@ final class LastFm {
         Account active = account;
         if (!active.linked() || !active.enabled) return;
         try {
-            if (store.first(active.id()) == null) {
+            String accountId = active.id();
+            DeliveryQueue.Entry entry = store.first(accountId);
+            if (entry == null) {
                 retry = 15;
                 return;
             }
             LastFmClient client = active.client();
-            DeliveryQueue.Result result = new DeliveryQueue(store).sendFirst(active.id(), play -> {
+            DeliveryQueue.Result result = new DeliveryQueue(store).send(accountId, entry, play -> {
                 if (active != account) return DeliveryQueue.Result.RETRY;
                 Listening.Track track = play.track;
                 if (options.fillAlbum && !Listening.Track.known(track.album)) {

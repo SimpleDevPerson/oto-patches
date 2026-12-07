@@ -1,5 +1,6 @@
 package oto.navigation;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -13,10 +14,12 @@ import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -26,6 +29,7 @@ import java.util.Random;
 
 public final class FloatingNavigation extends Drawable {
     private static final int BOTTOM_NAV = 0x7f0a00f6;
+    private static final int ICON_CONTAINER = 0x7f0a0461;
     private final ViewGroup bar;
     private final ViewGroup menu;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -38,7 +42,7 @@ public final class FloatingNavigation extends Drawable {
     private final int fill;
     private final int activeFill;
     private final int backdropColor;
-    private final ColorStateList feedbackColor;
+    private final int feedbackColor;
     private final ViewTreeObserver.OnScrollChangedListener scrollListener = this::refreshGlass;
     private ViewTreeObserver scrollObserver;
     private FrostedBackdrop backdrop;
@@ -115,7 +119,7 @@ public final class FloatingNavigation extends Drawable {
         fill = dark ? 0xff313133 : 0xffebebed;
         activeFill = dark ? 0xff49494c : 0xffd0d0d3;
         backdropColor = nativeColor == null ? dark ? 0xff191a1e : 0xfff9f9fb : nativeColor.getDefaultColor();
-        feedbackColor = ColorStateList.valueOf(dark ? 0x30ffffff : 0x24000000);
+        feedbackColor = dark ? 0x30ffffff : 0x24000000;
     }
 
     private void updateMenu() {
@@ -140,15 +144,14 @@ public final class FloatingNavigation extends Drawable {
     }
 
     private void applyFeedback(View item) {
-        Drawable current = item.getBackground();
-        if (current instanceof RippleDrawable) {
-            Drawable mask = ((RippleDrawable) current).findDrawableByLayerId(android.R.id.mask);
-            if (mask instanceof FeedbackMask) {
-                mask.invalidateSelf();
-                return;
-            }
+        View iconContainer = item.findViewById(ICON_CONTAINER);
+        if (iconContainer != null && iconContainer.getForeground() instanceof RippleDrawable) {
+            iconContainer.setForeground(null);
         }
-        item.setBackground(new RippleDrawable(feedbackColor, null, new FeedbackMask(this, item)));
+        if (!(item.getBackground() instanceof FeedbackState)) {
+            // Draw the hint on the bar so the item cannot clip the wider indicator.
+            item.setBackground(new FeedbackState(this));
+        }
         item.setDefaultFocusHighlightEnabled(false);
     }
 
@@ -187,6 +190,7 @@ public final class FloatingNavigation extends Drawable {
         canvas.drawRoundRect(pill, radius, radius, paint);
         drawIndicator(canvas, frosted);
         if (frosted) drawGrain(canvas, radius);
+        drawFeedback(canvas);
     }
 
     private int drawGlass(Canvas canvas, float radius) {
@@ -223,20 +227,36 @@ public final class FloatingNavigation extends Drawable {
         for (int i = 0; i < menu.getChildCount(); i++) {
             View item = menu.getChildAt(i);
             if (!item.isSelected() || item.getVisibility() != View.VISIBLE || item.getWidth() == 0) continue;
-
-            float gap = 3 * density;
-            float extension = 7 * density;
-            float left = Math.max(pill.left + gap, menu.getLeft() + item.getLeft() - extension);
-            float right = Math.min(pill.right - gap, menu.getLeft() + item.getRight() + extension);
-            indicator.set(left, pill.top + gap, right, pill.bottom - gap);
-            if (!indicator.isEmpty()) {
-                paint.setColor(activeFill);
-                paint.setAlpha((frosted ? 195 : 255) * alpha / 255);
-                float radius = indicator.height() / 2;
-                canvas.drawRoundRect(indicator, radius, radius, paint);
-            }
+            drawItemCapsule(canvas, item, activeFill, (frosted ? 195 : 255) * alpha / 255);
             return;
         }
+    }
+
+    private void drawFeedback(Canvas canvas) {
+        long now = SystemClock.uptimeMillis();
+        for (int i = 0; i < menu.getChildCount(); i++) {
+            View item = menu.getChildAt(i);
+            if (item.getVisibility() != View.VISIBLE || !(item.getBackground() instanceof FeedbackState)) continue;
+            FeedbackState state = (FeedbackState) item.getBackground();
+            float opacity = state.opacity(now);
+            if (opacity <= 0f) continue;
+            drawItemCapsule(canvas, item, feedbackColor, Math.round(Color.alpha(feedbackColor) * alpha / 255f * opacity));
+            if (!state.highlighted) bar.postInvalidateOnAnimation();
+        }
+    }
+
+    private void drawItemCapsule(Canvas canvas, View item, int color, int opacity) {
+        if (item.getVisibility() != View.VISIBLE || item.getWidth() == 0) return;
+        float gap = 3 * density;
+        float extension = 7 * density;
+        float left = Math.max(pill.left + gap, menu.getLeft() + item.getLeft() - extension);
+        float right = Math.min(pill.right - gap, menu.getLeft() + item.getRight() + extension);
+        indicator.set(left, pill.top + gap, right, pill.bottom - gap);
+        if (indicator.isEmpty()) return;
+        paint.setColor(color);
+        paint.setAlpha(opacity);
+        float radius = indicator.height() / 2;
+        canvas.drawRoundRect(indicator, radius, radius, paint);
     }
 
     @Override public void setAlpha(int alpha) {
@@ -251,36 +271,36 @@ public final class FloatingNavigation extends Drawable {
 
     @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
 
-    private static final class FeedbackMask extends Drawable {
-        private final FloatingNavigation bar;
-        private final View item;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF area = new RectF();
+    private static final class FeedbackState extends ColorDrawable {
+        private static final long FADE_MS = 160;
+        private final FloatingNavigation navigation;
+        private boolean highlighted;
+        private long fadeUntil;
 
-        FeedbackMask(FloatingNavigation bar, View item) {
-            this.bar = bar;
-            this.item = item;
-            paint.setColor(Color.WHITE);
+        FeedbackState(FloatingNavigation navigation) {
+            super(Color.TRANSPARENT);
+            this.navigation = navigation;
         }
 
-        @Override public void draw(Canvas canvas) {
-            bar.updatePillBounds();
-            float gap = 3 * bar.density;
-            float x = bar.menu.getLeft() + item.getLeft();
-            float y = bar.menu.getTop() + item.getTop();
-            area.set(Math.max(getBounds().left + gap, bar.pill.left + gap - x),
-                    Math.max(getBounds().top, bar.pill.top + gap - y),
-                    Math.min(getBounds().right - gap, bar.pill.right - gap - x),
-                    Math.min(getBounds().bottom, bar.pill.bottom - gap - y));
-            if (area.isEmpty()) return;
-            float radius = area.height() / 2;
-            canvas.drawRoundRect(area, radius, radius, paint);
+        @Override public boolean isStateful() { return true; }
+
+        @Override protected boolean onStateChange(int[] states) {
+            boolean next = false;
+            for (int state : states) {
+                if (state == android.R.attr.state_pressed || state == android.R.attr.state_focused) {
+                    next = true;
+                    break;
+                }
+            }
+            if (highlighted == next) return false;
+            highlighted = next;
+            fadeUntil = !next && ValueAnimator.areAnimatorsEnabled() ? SystemClock.uptimeMillis() + FADE_MS : 0L;
+            navigation.invalidateSelf();
+            return true;
         }
 
-        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
-
-        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
-
-        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        float opacity(long now) {
+            return highlighted ? 1f : Math.max(0f, (fadeUntil - now) / (float) FADE_MS);
+        }
     }
 }

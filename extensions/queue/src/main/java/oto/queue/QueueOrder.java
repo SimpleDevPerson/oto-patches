@@ -18,7 +18,7 @@ public final class QueueOrder {
     public static boolean consumed(long id) { return scoped(id) && (id & PLAYED) != 0; }
 
     public static boolean pending(long id) {
-        return scoped(id) && (id & MANUAL) != 0 && !consumed(id);
+        return manualEntry(id) && !consumed(id);
     }
 
     public static <T> int insert(List<T> playing, ToLongFunction<T> id, int position, int requested) {
@@ -45,7 +45,10 @@ public final class QueueOrder {
     }
 
     public static <T> int queueEnd(List<T> playing, ToLongFunction<T> id, int current) {
-        int end = historyEnd(playing, id, current);
+        return extendThroughManual(playing, id, historyEnd(playing, id, current));
+    }
+
+    private static <T> int extendThroughManual(List<T> playing, ToLongFunction<T> id, int end) {
         while (end + 1 < playing.size() && manualEntry(id.applyAsLong(playing.get(end + 1)))) end++;
         return end;
     }
@@ -108,8 +111,7 @@ public final class QueueOrder {
     public static <T> int pendingAfterReorder(List<T> playing, ToLongFunction<T> id, int current) {
         int marker = historyEnd(playing, id, -1);
         if (marker < 0 || current >= playing.size()) return -1;
-        int end = Math.max(current, marker);
-        while (end + 1 < playing.size() && manualEntry(id.applyAsLong(playing.get(end + 1)))) end++;
+        int end = extendThroughManual(playing, id, Math.max(current, marker));
         for (int i = 0; i <= end; i++) {
             if (i != current && pending(id.applyAsLong(playing.get(i)))) return i;
         }

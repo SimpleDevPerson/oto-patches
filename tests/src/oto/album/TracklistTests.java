@@ -39,7 +39,23 @@ public final class TracklistTests {
                 List.of(start, finish), List.of(library.get(0)))));
         equal(List.of("1:2:2", "1:3:20"), summarize(Tracklist.additions(repeats, List.of(start, finish), library)));
         equal(List.of(), Tracklist.additions(catalog, List.of(), library));
-        return 10;
+
+        List<Tracklist.CatalogTrack> guestCredits = List.of(
+                track("Intro", "Dr. Dre", 1),
+                track("Still D.R.E.", "Dr. Dre feat. Snoop Dogg", 4),
+                track("The Next Episode", "Dr. Dre featuring Snoop Dogg", 11));
+        Tracklist.LocalTrack stillDre = local(4, "Still D.R.E.", "Dr. Dre, Snoop Dogg", 4, 200_000);
+        Tracklist.LocalTrack single = local(11, "The Next Episode", "Dr. Dre & Snoop Dogg", 1, 200_000);
+        equal(1, Tracklist.overlap(guestCredits, List.of(stillDre)));
+        equal(List.of("0:1:missing", "1:11:11"),
+                summarize(Tracklist.additions(guestCredits, List.of(stillDre), List.of(single))));
+        equal(List.of("0:1:missing", "1:11:missing"), summarize(Tracklist.additions(guestCredits, List.of(stillDre),
+                List.of(local(11, "The Next Episode", "Snoop Dogg", 1, 200_000)))));
+        equal(1, Tracklist.overlap(guestCredits, List.of(local(4, "Still D.R.E.", "Dr. Dre", 4, 200_000))));
+        equal(0, Tracklist.overlap(guestCredits, List.of(local(4, "Still D.R.E.", "Dr. Dre", 3, 200_000))));
+        equal(0, Tracklist.overlap(guestCredits,
+                List.of(new Tracklist.LocalTrack(4, "Still D.R.E.", "Dr. Dre", 2, 4, 200_000))));
+        return 16;
     }
 
     private static Tracklist.CatalogTrack track(String title, String artist, int number) {
