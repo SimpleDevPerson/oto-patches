@@ -350,13 +350,13 @@ public final class AlbumRuntime {
         View row = LayoutInflater.from(parent.getContext()).inflate(0x7f0d00c7, parent, false);
         row.findViewById(0x7f0a0339).setVisibility(View.GONE);
         row.findViewById(0x7f0a03e9).setVisibility(View.INVISIBLE);
-        row.setEnabled(false);
         row.setAlpha(.68f);
         return row;
     }
 
     public static void bindMissing(View view, Object row) {
         Tracklist.CatalogTrack track = ((Missing) row).track;
+        view.setOnClickListener(clicked -> MissingTrackLinks.open(clicked, track));
         TextView number = view.findViewById(0x7f0a06c3);
         TextView title = view.findViewById(0x7f0a06a6);
         String unavailable = view.getResources().getConfiguration().getLocales().get(0).getLanguage().equals("it")

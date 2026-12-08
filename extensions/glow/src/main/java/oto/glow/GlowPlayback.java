@@ -136,7 +136,7 @@ public final class GlowPlayback {
 
     private static void drawWave(Canvas canvas, float left, float right, float center,
             float height, float waveStroke, float amount, Paint paint, float phase) {
-        float amplitude = height * 1.15f * amount;
+        float amplitude = height * 0.88f * amount;
         float period = height * 5.2f;
         double frequency = 2 * Math.PI / period;
         WAVE_PATH.rewind();

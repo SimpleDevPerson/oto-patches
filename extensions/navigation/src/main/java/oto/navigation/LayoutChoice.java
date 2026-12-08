@@ -48,7 +48,7 @@ public final class LayoutChoice {
         return layout(view.getContext()) == FLOATING_PLAYER;
     }
 
-    static boolean extendGlowUnderNavigation(Context context) {
+    static boolean isNavigationOnly(Context context) {
         return layout(context) == FLOATING_NAVIGATION;
     }
 

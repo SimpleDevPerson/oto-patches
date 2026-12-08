@@ -39,7 +39,9 @@ final class FrostedBackdrop {
         backdrop.setPosition(left, top, right, bottom);
         RecordingCanvas recording = backdrop.beginRecording(width, height);
         boolean hasContent = false;
-        boolean includePlayer = MiniPlayerGlow.suppliesNavigationBackdrop(bar);
+        // The docked sheet sits between the library and the navigation bar in Oto's layout.
+        // Sample that layer even before media metadata or an artwork palette is available.
+        boolean includePlayer = LayoutChoice.isNavigationOnly(bar.getContext());
         try {
             recording.clipRect(0, 0, width, height);
             // An opaque source prevents transparent parts of Oto's layers from revealing the sharp frame underneath.

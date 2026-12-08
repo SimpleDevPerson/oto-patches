@@ -3,7 +3,9 @@ package oto.patches
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 
@@ -29,17 +31,37 @@ private const val RUNTIME = "Loto/album/AlbumRuntime;"
 private const val MISSING = "Loto/album/AlbumRuntime\$Missing;"
 private const val MISSING_TYPE = 100
 private const val DOWNLOAD_METADATA = "Li҃;->ă:Z"
+private const val IMAGE_SETTINGS = "Lօؔ;"
+private const val SUB_SETTINGS = "Lօؑ;"
+private const val SETTINGS_RENDER = "Lc̋;->ạ(Landroid/widget/LinearLayout;Ljava/util/List;Lіⷮ;)V"
 
 @Suppress("unused")
 val albumTracksPatch = patch(
     name = "Brani mancanti negli album",
-    description = "Completa gli album con la tracklist online e i singoli già presenti nella libreria.",
+    description = "Completa gli album con la tracklist online e consente di cercare i brani non disponibili in un servizio esterno.",
     default = false,
 ) {
     compatibleWith(otoTarget)
     extendWith("extensions/album.mpe")
     execute {
         verifyTarget()
+        resourceXml("AndroidManifest.xml").use { manifest ->
+            val queries = manifest.root.children("queries").singleOrNull()
+                ?: throw PatchException("Visibilità di SpotiFLAC: atteso un solo elemento queries nel manifest di Oto")
+            for (name in listOf("com.zarz.spotiflac", "com.zarz.mornye")) {
+                if (queries.children("package").none { it.attribute("android:name") == name }) {
+                    queries.appendChild("package") { setAttribute("android:name", name) }
+                }
+            }
+        }
+        method("opzioni Immagini", IMAGE_SETTINGS, "a̧()Ljava/util/List;", "title_images", "pref_auto_download_metadata")
+        val settings = method("pagina Immagini", SUB_SETTINGS, "onViewCreated(Landroid/view/View;Landroid/os/Bundle;)V",
+            "$SUB_SETTINGS->a̧()Ljava/util/List;", "highlightKey", SETTINGS_RENDER)
+        val render = settings.reference("gruppi di Immagini", SETTINGS_RENDER)
+        val container = (settings.implementation!!.instructions[render] as FiveRegisterInstruction).registerC
+        settings.addInstruction(render + 1,
+            "invoke-static {v$container, p0}, Loto/album/MissingTrackLinks;->addSettings(Landroid/widget/LinearLayout;Ljava/lang/Object;)V")
+
         val response = method("tracklist nella risposta Last.fm", JSON_ADAPTER,
             "fromJson($READER)Ljava/lang/Object;", "$READER->a̓(Lіٖ;)I", SKIP_NAME, SKIP_VALUE, END_OBJECT,
             "$JSON_ALBUM->setName(Ljava/lang/String;)V")

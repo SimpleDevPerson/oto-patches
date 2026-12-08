@@ -1,6 +1,6 @@
 # Oto Music Patches
 
-Patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.1.2.mpp`.
+Sette patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.1.3.mpp`.
 
 | Patch | Comportamento |
 | --- | --- |
@@ -10,6 +10,7 @@ Patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.
 | Copertine per Collegamento al telefono | Pubblica la copertina già caricata da Oto nella sessione multimediale locale e nella notifica di riproduzione. |
 | Barra di navigazione fluttuante | Aggiunge tre layout per la barra inferiore e il player ridotto, selezionabili in **Temi e colori**. |
 | Personalizzazione tema Glow | Aggiunge due toggle in **In riproduzione** per la barra ondulata di Material You e le icone arrotondate del player Glow. |
+| Gesti per la coda | Scorri a sinistra per accodare un brano e a destra per aggiungerlo a una playlist o rimuoverlo da quella aperta. |
 
 ## Aggiungi a Morphe Manager
 
@@ -55,7 +56,7 @@ Morphe Desktop 2.6.3 accetta l’APKM fornito, fonde i 36 moduli e produce un AP
 
 ```powershell
 $apkm = (Resolve-Path -LiteralPath (Read-Host 'Percorso del file APKM di Oto Music 5.1.8')).Path
-$mpp = (Resolve-Path .\build\libs\oto-patches-1.1.2.mpp).Path
+$mpp = (Resolve-Path .\build\libs\oto-patches-1.1.3.mpp).Path
 java -jar $cli list-patches --patches $mpp --with-versions --with-packages
 $verify = @('--exclusive', '--validate', "--verify-with-sdk=$sdk", '-p', $mpp)
 java -jar $cli patch @verify -e 'Coda prioritaria' -o "$work\queue.apk" -r "$work\queue.json" $apkm
@@ -64,7 +65,8 @@ java -jar $cli patch @verify -e 'Brani mancanti negli album' -o "$work\album.apk
 java -jar $cli patch @verify -e 'Copertine per Collegamento al telefono' -o "$work\artwork.apk" -r "$work\artwork.json" $apkm
 java -jar $cli patch @verify -e 'Barra di navigazione fluttuante' -o "$work\navigation.apk" -r "$work\navigation.json" $apkm
 java -jar $cli patch @verify -e 'Personalizzazione tema Glow' -o "$work\glow.apk" -r "$work\glow.json" $apkm
-java -jar $cli patch @verify -e 'Coda prioritaria' -e 'Scrobbling Last.fm' -e 'Brani mancanti negli album' -e 'Copertine per Collegamento al telefono' -e 'Barra di navigazione fluttuante' -e 'Personalizzazione tema Glow' -o "$work\all.apk" -r "$work\all.json" $apkm
+java -jar $cli patch @verify -e 'Gesti per la coda' -o "$work\swipe.apk" -r "$work\swipe.json" $apkm
+java -jar $cli patch @verify -e 'Coda prioritaria' -e 'Scrobbling Last.fm' -e 'Brani mancanti negli album' -e 'Copertine per Collegamento al telefono' -e 'Barra di navigazione fluttuante' -e 'Personalizzazione tema Glow' -e 'Gesti per la coda' -o "$work\all.apk" -r "$work\all.json" $apkm
 ```
 
 L'output e la firma di test si trovano nella cartella temporanea. Usa un emulatore o un dispositivo separato dal profilo con i dati Oto dell’utente. Per installare sulla copia di test, esegui `adb -s SERIAL_TEST install "$work\all.apk"` dopo aver verificato il seriale con `adb devices -l`. Il package rimane `com.piyush.music`.
@@ -85,7 +87,7 @@ Apri **Impostazioni → Temi e colori → Barra di navigazione e player**, sotto
 
 **Glow del mini player** anima due sfumature ricavate dalla copertina del brano attivo. I colori cambiano con una dissolvenza tra un brano e l’altro. Nel layout **Barra fluttuante**, il glow si estende dietro la barra di navigazione. Il mini player torna al suo sfondo quando il brano è senza copertina.
 
-**Vetro satinato della barra**, subito sotto il glow, aggiunge una grana fine alla barra fluttuante. Su Android 12 e successivi sfoca il contenuto dietro la pillola. Sulle versioni precedenti la barra usa la grana e la trasparenza.
+**Vetro satinato della barra**, subito sotto il glow, aggiunge una grana fine alla barra fluttuante. Su Android 12 e successivi sfoca il contenuto dietro la pillola. Nel layout **Barra fluttuante**, la sfocatura include anche il mini player di Oto, fin dall’apertura dell’app. Sulle versioni precedenti la barra usa la grana e la trasparenza.
 
 Apri la schermata principale e passa fra le schede inferiori. La pillola usa le icone del menu nativo e mette in risalto la scheda attiva con una capsula neutra. Il tocco e la pressione prolungata illuminano una capsula delle stesse dimensioni e forma dell’indicatore della scheda attiva. TalkBack continua a leggere i nomi delle schede. Prova il tema chiaro e scuro, la navigazione a gesti e a tre pulsanti, quindi espandi e richiudi il player per verificare la transizione.
 
@@ -101,6 +103,8 @@ Per provare, tieni il primo e l’ultimo brano sotto il nome dell’album. Tieni
 
 Le righe grigie usano il layout nativo dei brani. La prima ricerca parte appena si apre l’album. La patch riconosce le variazioni nel separatore dei crediti, per esempio una virgola al posto di «feat.». Per i brani già dentro l’album può usare anche titolo, disco e posizione quando il file omette un ospite. Dopo il primo caricamento, Oto Music Patch può riaprire la tracklist anche offline e dopo il riavvio. La cache conserva fino a 64 album per 30 giorni.
 
+In **Impostazioni → Immagini → Apri brani non disponibili** scegli **Chiedi ogni volta**, **Spotify**, **Deezer**, **Qobuz**, **TIDAL** o **SpotiFLAC**. Un tocco su una riga grigia cerca titolo e artista nel servizio scelto. Oto prova ad aprire l’app del servizio e usa il link web se l’app non gestisce la ricerca. Per SpotiFLAC o Mornye, apre l’app installata e copia il testo da incollare nella barra di ricerca.
+
 ## Coda prioritaria
 
 Tocca un brano nella scheda **Brani** della raccolta locale. Il brano scelto parte in **Coda** e gli altri appaiono in **Riproduzione automatica**. I brani con almeno un tag di genere in comune precedono gli altri. I due gruppi sono mescolati e un brano senza genere avvia una sequenza interamente casuale. Quando il brano finisce, Oto riproduce prima le aggiunte manuali eventualmente in attesa. Quando queste si esauriscono, il primo brano automatico passa in **Coda** appena inizia a suonare.
@@ -114,6 +118,12 @@ Toccare un brano in **Riproduzione automatica** lo fa partire subito e lo inseri
 Le maniglie di Oto riordinano tutti i brani di **Coda**, compreso quello in riproduzione. Nel seguito automatico si possono riordinare i brani all’interno di **Riproduzione automatica**. Se il brano corrente viene trascinato, la riproduzione continua sulla stessa occorrenza. I brani manuali ancora in attesa mantengono la precedenza anche se il riordino li colloca sopra la riga attiva.
 
 Il percorso **Precedente** usa lo storico di Oto. **Ripeti tutto** torna all’inizio della sequenza mescolata senza rimettere in attesa le aggiunte già riprodotte. La ripetizione del singolo brano conserva il percorso automatico di Oto. Le due liste usate dalla persistenza nativa conservano il tipo di occorrenza. Le code già salvate nella forma originale sono leggibili dalla patch. Disattivare la modalità casuale in Oto chiude la sessione prioritaria corrente.
+
+## Gesti per la coda
+
+Scorri un brano **verso sinistra** per accodarlo. Dalla raccolta o dalla ricerca, scorri **verso destra** per aprire il selettore delle playlist. All’interno di una playlist modificabile, lo swipe verso destra rimuove la riga da quella playlist. Se un brano compare più volte, viene rimossa solo l’occorrenza su cui hai fatto il gesto.
+
+Mentre trascini, il feedback usa icone native di Oto su uno sfondo blu per la coda, verde per aggiungere a una playlist e rosso per rimuovere. Puoi annullare tornando verso il punto di partenza prima di rilasciare. I gesti sono selezionabili indipendentemente da **Coda prioritaria**.
 
 ## Last.fm
 
@@ -136,8 +146,8 @@ Le opzioni di Last.fm sono state confrontate con la patch Scrobbling per YouTube
 | Identità input | SHA-256 APKM `bb01ef8ee44ed3ff77036a1c819c23315331c25f8827076f2f27b8ac8ef6e25e`. SHA-256 del base APK `0afb5611ab5fcb10513f34d0691b6f636d57110b998d59e38f7dc32f7fb82cd1`. |
 | Analisi input | Manifest, tabella risorse, `classes.dex` e `classes2.dex` ispezionati fuori dal progetto. I fingerprint verificano descrittori, riferimenti e cardinalità dei punti di inserimento. |
 | Test automatizzati | 196 asserzioni JVM, compresi l’ordine della coda e il confronto tra crediti con separatori diversi negli album. Un server finto verifica accesso, scrobbling, classifiche per periodo, risposte vuote ed errori del profilo Last.fm. |
-| Applicazione APKM | Morphe e Android SDK hanno verificato **Personalizzazione tema Glow** singolarmente e la copia con tutte e sei le patch e package separato. Rapporti JSON e log in `$work`. |
-| Dispositivo | La copia con package separato è stata installata e avviata su Android. La prova della pressione prolungata ha confermato che il feedback ha lo stesso contorno dell’indicatore della scheda attiva. In una prova della barra Glow, l’onda si è animata a sinistra mentre il tratto a destra è rimasto dritto. La transizione graduale e il caricamento dal vivo delle tracce mancanti di «2001» restano da verificare sul telefono. |
+| Applicazione APKM | Morphe e Android SDK hanno verificato il bundle con tutte e sette le patch sulla copia con package separato. Rapporti JSON e log in `$work`. |
+| Dispositivo | La copia con package separato è stata installata e avviata su Android. Sul Galaxy sono stati verificati l’aggiunta alla coda, il selettore playlist dalla raccolta e dalla ricerca e la rimozione in una playlist temporanea. La resa delle nuove icone durante il gesto, l’apertura nei servizi esterni e il vetro satinato prima del primo brano restano da verificare. |
 | Account Last.fm reale | Il collegamento e la visualizzazione delle statistiche con un account reale restano da verificare su Android. |
 
 Sulla copia Android verifica l’avvio e ripeti questi scenari con file locali.

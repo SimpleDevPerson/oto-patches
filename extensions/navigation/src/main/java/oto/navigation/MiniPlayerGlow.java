@@ -60,14 +60,6 @@ public final class MiniPlayerGlow {
         if (navigation != null && LayoutChoice.useFrostedNavigation(sheet.getContext())) navigation.invalidate();
     }
 
-    static boolean suppliesNavigationBackdrop(View navigation) {
-        if (previous == null && current == null) return false;
-        View sheet = playerSheet.get();
-        if (sheet == null || !LayoutChoice.useCoverGlow(sheet.getContext()) || extendedNavigation(sheet) != navigation) return false;
-        View mini = sheet.findViewById(MINI_PLAYER);
-        return mini != null && mini.isShown() && mini.getAlpha() > 0f;
-    }
-
     public static void draw(View sheet, Canvas canvas) {
         if (sheet.getId() != PLAYER_SHEET) return;
         if (playerSheet.get() != sheet) playerSheet = new WeakReference<>(sheet);
@@ -103,7 +95,7 @@ public final class MiniPlayerGlow {
     }
 
     private static View extendedNavigation(View sheet) {
-        if (!LayoutChoice.extendGlowUnderNavigation(sheet.getContext())) return null;
+        if (!LayoutChoice.isNavigationOnly(sheet.getContext())) return null;
         ViewParent parent = sheet.getParent();
         if (parent == null || !(parent.getParent() instanceof ViewGroup)) return null;
         ViewGroup page = (ViewGroup) parent.getParent();
