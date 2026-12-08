@@ -47,6 +47,7 @@ public final class PatchTests {
         priorityQueue();
         genrePlayback();
         queueReorder();
+        queueRemoval();
         upcomingPick();
         queueSections();
         rewindQueue();
@@ -246,6 +247,24 @@ public final class PatchTests {
 
     private static void add(ArrayList<Long> playing, int position, int requested, Long... songs) {
         playing.addAll(QueueOrder.insert(playing, Long::longValue, position, requested), List.of(songs));
+    }
+
+    private static void queueRemoval() {
+        long a = SHUFFLE | 1, b = SHUFFLE | 2, c = SHUFFLE | 3, d = SHUFFLE | 4;
+        long manual = MANUAL | 5;
+        List<Long> playing = new ArrayList<>(List.of(a, b, c | QueueOrder.HISTORY_END, manual, d));
+
+        eq(-1, QueueOrder.replacementHistoryEnd(playing, Long::longValue, 0, 4));
+        eq(-1, QueueOrder.replacementHistoryEnd(playing, Long::longValue, 0, 3));
+        eq(-1, QueueOrder.replacementHistoryEnd(playing, Long::longValue, 1, 2));
+        int boundary = QueueOrder.replacementHistoryEnd(playing, Long::longValue, 0, 2);
+        eq(1, boundary);
+        playing.set(boundary, playing.get(boundary) | QueueOrder.HISTORY_END);
+        playing.remove(2);
+        QueueSections sections = QueueSections.forTimeline(playing, Long::longValue, 0);
+        eq(0, sections.before(playing.get(1)));
+        eq(QueueSections.UPCOMING, sections.before(d));
+        eq(2, QueueOrder.next(playing, Long::longValue, 0, "NONE", false));
     }
 
     private static void rewindQueue() {

@@ -65,6 +65,11 @@ public final class QueueOrder {
         return from == end ? end - 1 : end;
     }
 
+    public static <T> int replacementHistoryEnd(List<T> playing, ToLongFunction<T> id, int current, int removed) {
+        if (removed <= 0 || removed >= playing.size() || removed - 1 <= current) return -1;
+        return historyEnd(id.applyAsLong(playing.get(removed))) ? removed - 1 : -1;
+    }
+
     public static <T> int upcomingPickPosition(List<T> playing, ToLongFunction<T> id, int current, int selected) {
         if (current < 0 || selected >= playing.size() || selected <= current || selected - current == 1) return selected;
         long occurrence = id.applyAsLong(playing.get(selected));

@@ -375,15 +375,12 @@ public final class QueueRuntime {
         }
     }
 
-    public static boolean canRemove(int position) {
-        Service owner = service;
-        if (owner == null) return true;
-        Object state = state(owner);
-        synchronized (state) {
-            List<Object> list = rows(state);
-            if (!scoped(state, list)) return true;
-            return position > index(state) && QueueOrder.pending(itemId(list, position));
-        }
+    public static void prepareRemoval(Object state, int position) {
+        // The native remove command already holds the state monitor.
+        List<Object> playing = rows(state);
+        if (!scoped(state, playing)) return;
+        int boundary = QueueOrder.replacementHistoryEnd(playing, QueueRuntime::id, index(state), position);
+        if (boundary >= 0) retainQueueBoundary(state, playing, boundary);
     }
 
     public static void updateSections(Object state) {

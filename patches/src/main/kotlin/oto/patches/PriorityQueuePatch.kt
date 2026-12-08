@@ -249,12 +249,8 @@ val priorityQueuePatch = patch(
             move-result v5
             if-eqz v5, :cancel_move
         """, ExternalLabel("cancel_move", move.implementation!!.instructions[cancelMove]))
-        remove.addInstructions(0, """
-            invoke-static {p0}, $EXT->canRemove(I)Z
-            move-result v0
-            if-nez v0, :original
-            return-void
-        """, ExternalLabel("original", remove.implementation!!.instructions.first()))
+        remove.addInstruction(remove.reference("rimozione nella coda in riproduzione", "$STATE->ã(I)V"),
+            "invoke-static {v2, p0}, $EXT->prepareRemoval(Ljava/lang/Object;I)V")
         toggle.addInstruction(0, "invoke-static/range {p0 .. p0}, $EXT->leaveScope(Landroid/app/Service;)V")
         val songId = encode.reference("id persistito", "$SONG->getId()J")
         encode.removeInstruction(songId)
