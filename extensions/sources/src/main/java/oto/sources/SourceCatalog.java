@@ -18,21 +18,25 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class SourceCatalog {
+    static final String AURA_CANVAS = "https://canvas.auramusic.site/api/canvas";
     private static final String MUSICBRAINZ = "https://musicbrainz.org/ws/2/recording";
     private static final int MAX_RESPONSE = 384 * 1024;
     private static final long CACHE_MS = 15 * 60 * 1000;
     private static final LruCache<Track, Links> CACHE = new LruCache<>(64);
+    private static final LruCache<String, CanvasResult> CANVASES = new LruCache<>(64);
     private static long nextMusicBrainz;
 
     static final class Track {
         final String title;
         final String artist;
+        final String album;
         final String path;
         final long length;
 
-        Track(String title, String artist, String path, long length) {
+        Track(String title, String artist, String album, String path, long length) {
             this.title = title;
             this.artist = artist;
+            this.album = album;
             this.path = path;
             this.length = length;
         }
@@ -42,11 +46,22 @@ final class SourceCatalog {
         @Override public boolean equals(Object other) {
             if (!(other instanceof Track)) return false;
             Track track = (Track) other;
-            return length == track.length && title.equals(track.title) && artist.equals(track.artist) && path.equals(track.path);
+            return length == track.length && title.equals(track.title) && artist.equals(track.artist)
+                    && album.equals(track.album) && path.equals(track.path);
         }
 
         @Override public int hashCode() {
-            return java.util.Objects.hash(title, artist, path, length);
+            return java.util.Objects.hash(title, artist, album, path, length);
+        }
+    }
+
+    private static final class CanvasResult {
+        final String video;
+        final long expiresAt;
+
+        CanvasResult(String video) {
+            this.video = video;
+            expiresAt = SystemClock.elapsedRealtime() + (video.isEmpty() ? 60_000 : CACHE_MS);
         }
     }
 
@@ -105,8 +120,34 @@ final class SourceCatalog {
     }
 
     static String canvas(String endpoint, String spotify) throws IOException, JSONException {
-        String trackId = URI.create(spotify).getPath().substring("/track/".length());
-        JSONObject data = json(endpoint + "?trackId=" + trackId).optJSONObject("data");
+        String trackId = CatalogLinks.spotifyTrackId(spotify);
+        return trackId.isEmpty() ? "" : requestCanvas(endpoint + "?trackId=" + trackId, trackId);
+    }
+
+    static String searchAuraCanvas(Track track) throws IOException, JSONException {
+        if (track.title.trim().isEmpty() || track.artist.trim().isEmpty()) return "";
+        String address = AURA_CANVAS + "?song=" + CatalogLinks.encode(track.title.trim())
+                + "&artist=" + CatalogLinks.encode(track.artist.trim());
+        if (!track.album.trim().isEmpty()) address += "&album=" + CatalogLinks.encode(track.album.trim());
+        if (track.length > 0) address += "&durationMs=" + track.length;
+        return requestCanvas(address, "");
+    }
+
+    private static String requestCanvas(String address, String trackId) throws IOException, JSONException {
+        CanvasResult cached = CANVASES.get(address);
+        if (cached != null && SystemClock.elapsedRealtime() < cached.expiresAt) return cached.video;
+        String video = canvasResponse(json(address, true), trackId);
+        CANVASES.put(address, new CanvasResult(video));
+        return video;
+    }
+
+    static String canvasResponse(JSONObject response, String trackId) {
+        if (trackId.isEmpty()) {
+            trackId = response.optString("trackId");
+            if (!CatalogLinks.isSpotifyId(trackId)
+                    || !("spotify:track:" + trackId).equals(response.optString("trackUri"))) return "";
+        }
+        JSONObject data = response.optJSONObject("data");
         JSONArray canvases = data == null ? null : data.optJSONArray("canvasesList");
         if (canvases == null) return "";
         for (int i = 0; i < canvases.length(); i++) {
@@ -170,6 +211,10 @@ final class SourceCatalog {
     }
 
     private static JSONObject json(String address) throws IOException, JSONException {
+        return json(address, false);
+    }
+
+    private static JSONObject json(String address, boolean allowNotFound) throws IOException, JSONException {
         if (Thread.currentThread().isInterrupted()) throw new IOException("Catalog request canceled");
         URI uri = CatalogLinks.https(address);
         if (uri == null) throw new IOException("HTTPS URL required");
@@ -180,7 +225,9 @@ final class SourceCatalog {
         connection.setRequestProperty("Accept", "application/json");
         connection.setRequestProperty("User-Agent", "OtoTrackSources/1.0 (https://github.com/SimpleDevPerson/oto-patches)");
         try {
-            if (connection.getResponseCode() != 200) throw new IOException("Catalog request failed");
+            int status = connection.getResponseCode();
+            if (allowNotFound && status == HttpURLConnection.HTTP_NOT_FOUND) return new JSONObject();
+            if (status != HttpURLConnection.HTTP_OK) throw new IOException("Catalog request failed: HTTP " + status);
             try (InputStream input = connection.getInputStream()) {
                 ByteArrayOutputStream output = new ByteArrayOutputStream();
                 byte[] buffer = new byte[8192];

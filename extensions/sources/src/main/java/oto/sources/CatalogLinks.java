@@ -9,7 +9,10 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 public final class CatalogLinks {
-    private static final Pattern SPOTIFY_TRACK = Pattern.compile("(?:/intl-[a-zA-Z-]+)?(/track/[A-Za-z0-9]{22})");
+    private static final String TRACK_ID = "[A-Za-z0-9]{22}";
+    private static final Pattern SPOTIFY_ID = Pattern.compile(TRACK_ID);
+    private static final Pattern SPOTIFY_TRACK = Pattern.compile("(?:/intl-[a-zA-Z-]+)?/track/(" + TRACK_ID + ")/?");
+    private static final String SPOTIFY_URI = "spotify:track:";
     private static final Pattern YOUTUBE_ID = Pattern.compile("[A-Za-z0-9_-]{11}");
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern SEPARATORS = Pattern.compile("[^\\p{L}\\p{N}]+");
@@ -27,10 +30,23 @@ public final class CatalogLinks {
     }
 
     public static String spotifyTrack(String address) {
+        String id = spotifyTrackId(address);
+        return id.isEmpty() ? "" : "https://open.spotify.com/track/" + id;
+    }
+
+    static String spotifyTrackId(String address) {
+        if (address.startsWith(SPOTIFY_URI)) {
+            String id = address.substring(SPOTIFY_URI.length());
+            return isSpotifyId(id) ? id : "";
+        }
         URI uri = https(address);
         if (uri == null || !"open.spotify.com".equalsIgnoreCase(uri.getHost())) return "";
         java.util.regex.Matcher match = SPOTIFY_TRACK.matcher(uri.getPath());
-        return match.matches() ? "https://open.spotify.com" + match.group(1) : "";
+        return match.matches() ? match.group(1) : "";
+    }
+
+    static boolean isSpotifyId(String value) {
+        return SPOTIFY_ID.matcher(value).matches();
     }
 
     public static String youtubeMusicTrack(String address) {

@@ -5,47 +5,41 @@ import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
 import android.media.MediaPlayer;
 import android.net.Uri;
+import android.util.Log;
 import android.view.Surface;
 import android.view.TextureView;
 import java.io.IOException;
-import java.util.Collections;
 
 final class CanvasVideo extends TextureView implements TextureView.SurfaceTextureListener {
-    private String source = "";
+    private final String source;
     private MediaPlayer player;
     private Surface surface;
     private boolean ready;
     private boolean playing;
 
-    CanvasVideo(Context context) {
+    CanvasVideo(Context context, String source) {
         super(context);
+        this.source = source;
         setOpaque(false);
-        setAlpha(0f);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setSurfaceTextureListener(this);
     }
 
-    void update(String next, boolean playing) {
+    String source() { return source; }
+
+    void setPlaying(boolean playing) {
         this.playing = playing;
-        if (!source.equals(next)) {
-            release();
-            source = next;
-            prepare();
-        }
         syncPlaying();
     }
 
     private void prepare() {
-        if (source.isEmpty() || !isAvailable() || player != null) return;
+        if (!isAvailable() || player != null || getVisibility() != VISIBLE) return;
         MediaPlayer video = new MediaPlayer();
         player = video;
         try {
             surface = new Surface(getSurfaceTexture());
             video.setSurface(surface);
-            if (source.startsWith("https://")) {
-                video.setDataSource(getContext(), Uri.parse(source),
-                        Collections.singletonMap("android-allow-cross-domain-redirect", "0"));
-            } else if (source.startsWith("content://")) {
+            if (source.startsWith("content://")) {
                 video.setDataSource(getContext(), Uri.parse(source));
             } else {
                 video.setDataSource(source);
@@ -61,17 +55,13 @@ final class CanvasVideo extends TextureView implements TextureView.SurfaceTextur
                 fit(current.getVideoWidth(), current.getVideoHeight());
                 syncPlaying();
             });
-            video.setOnInfoListener((current, what, extra) -> {
-                if (current == player && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) setAlpha(1f);
-                return false;
-            });
             video.setOnErrorListener((current, what, extra) -> {
-                if (current == player) release();
+                if (current == player) fail("MediaPlayer " + what + "/" + extra);
                 return true;
             });
             video.prepareAsync();
         } catch (IOException | RuntimeException error) {
-            release();
+            fail(error.getClass().getSimpleName());
         }
     }
 
@@ -81,7 +71,7 @@ final class CanvasVideo extends TextureView implements TextureView.SurfaceTextur
             if (playing && !player.isPlaying()) player.start();
             if (!playing && player.isPlaying()) player.pause();
         } catch (IllegalStateException error) {
-            release();
+            fail(error.getClass().getSimpleName());
         }
     }
 
@@ -94,9 +84,14 @@ final class CanvasVideo extends TextureView implements TextureView.SurfaceTextur
         setTransform(transform);
     }
 
-    private void release() {
+    private void fail(String reason) {
+        Log.w("OtoSources", "Riproduzione Canvas non riuscita: " + reason);
+        release();
+        setVisibility(INVISIBLE);
+    }
+
+    void release() {
         ready = false;
-        setAlpha(0f);
         if (player != null) {
             player.release();
             player = null;

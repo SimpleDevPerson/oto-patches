@@ -6,14 +6,16 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -34,6 +36,10 @@ public final class TrackSources {
     private static final int ART_PAGER = 0x7f0a008b;
     private static final String ENABLED = "canvas_enabled";
     private static final String ENDPOINT = "canvas_endpoint";
+    private static final String PROVIDER = "canvas_provider";
+    private static final int LOCAL = 0;
+    private static final int AURA = 1;
+    private static final int CUSTOM = 2;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService LOOKUP = Executors.newSingleThreadExecutor();
     private static final Set<Panel> PANELS = new HashSet<>();
@@ -47,8 +53,8 @@ public final class TrackSources {
         try {
             Object song = call(service, "a\u030b");
             SourceCatalog.Track track = song == null ? null : new SourceCatalog.Track(
-                    string(song, "getTitle"), string(song, "getArtistName"), string(song, "getPath"),
-                    (long) call(song, "getDuration"));
+                    string(song, "getTitle"), string(song, "getArtistName"), string(song, "getAlbumName"),
+                    string(song, "getPath"), (long) call(song, "getDuration"));
             boolean isPlaying = (boolean) call(service, "a\u0314");
             MAIN.post(() -> update(track, isPlaying));
         } catch (ReflectiveOperationException error) {
@@ -92,31 +98,12 @@ public final class TrackSources {
         page.addView(row, params);
     }
 
-    public static void install(FrameLayout artwork) {
-        artwork.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            private Panel panel;
-
-            @Override public void onViewAttachedToWindow(View view) {
-                view.post(() -> {
-                    if (!view.isAttachedToWindow()) return;
-                    View pager = artwork.findViewById(ART_PAGER);
-                    if (pager == null || pager.getParent() != artwork) return;
-                    if (panel == null) {
-                        panel = new Panel(artwork.getContext(), pager);
-                        artwork.addView(panel, artwork.indexOfChild(pager) + 1,
-                                new FrameLayout.LayoutParams(-1, -1));
-                    }
-                    PANELS.add(panel);
-                    panel.refresh();
-                });
-            }
-
-            @Override public void onViewDetachedFromWindow(View view) {
-                if (panel == null) return;
-                PANELS.remove(panel);
-                panel.refresh();
-            }
-        });
+    public static void install(ViewGroup pager) {
+        if (pager.getId() != ART_PAGER || pager.getTag(ART_PAGER) instanceof Panel) return;
+        Panel panel = new Panel(pager);
+        pager.setTag(ART_PAGER, panel);
+        pager.addOnAttachStateChangeListener(panel);
+        if (pager.isAttachedToWindow()) panel.onViewAttachedToWindow(pager);
     }
 
     private static void update(SourceCatalog.Track track, boolean isPlaying) {
@@ -125,43 +112,64 @@ public final class TrackSources {
         for (Panel panel : PANELS) panel.refresh();
     }
 
-    private static final class Panel extends FrameLayout {
-        private final View pager;
-        private final CanvasVideo video;
+    private static final class Panel implements View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
+        private final ViewGroup pager;
+        private final Rect visibleBounds = new Rect();
+        private ViewTreeObserver tree;
+        private boolean visible;
+        private CanvasVideo video;
         private SourceCatalog.Track requested;
-        private String provider;
+        private String endpoint;
+        private int provider;
         private String source = "";
         private int requestId;
         private Future<?> lookup;
 
-        Panel(Context context, View pager) {
-            super(context);
+        Panel(ViewGroup pager) {
             this.pager = pager;
-            video = new CanvasVideo(context);
-            addView(video, new LayoutParams(-1, -1));
         }
 
-        @Override public void onVisibilityAggregated(boolean visible) {
-            super.onVisibilityAggregated(visible);
+        @Override public void onViewAttachedToWindow(View view) {
+            if (!PANELS.add(this)) return;
+            tree = pager.getViewTreeObserver();
+            tree.addOnPreDrawListener(this);
+        }
+
+        @Override public void onViewDetachedFromWindow(View view) {
+            if (tree != null && tree.isAlive()) tree.removeOnPreDrawListener(this);
+            tree = null;
+            PANELS.remove(this);
+            visible = false;
             refresh();
         }
 
+        @Override public boolean onPreDraw() {
+            boolean shown = pager.isShown() && pager.getWindowVisibility() == View.VISIBLE
+                    && pager.getGlobalVisibleRect(visibleBounds);
+            if (shown != visible) {
+                visible = shown;
+                refresh();
+            }
+            if (video != null) layoutVideo();
+            return true;
+        }
+
         void refresh() {
-            if (video == null) return;
-            boolean visible = isAttachedToWindow() && isShown() && pager.isShown() && getWindowVisibility() == VISIBLE;
-            SharedPreferences prefs = preferences(getContext());
+            SharedPreferences prefs = preferences(pager.getContext());
             SourceCatalog.Track track = visible && prefs.getBoolean(ENABLED, false) ? active : null;
-            String endpoint = prefs.getString(ENDPOINT, "");
-            if (!java.util.Objects.equals(track, requested) || !endpoint.equals(provider)) {
+            int mode = provider(prefs);
+            String address = mode == AURA ? SourceCatalog.AURA_CANVAS : mode == CUSTOM ? prefs.getString(ENDPOINT, "") : "";
+            if (!java.util.Objects.equals(track, requested) || mode != provider || !address.equals(endpoint)) {
                 if (lookup != null) lookup.cancel(true);
                 requested = track;
-                provider = endpoint;
+                provider = mode;
+                endpoint = address;
                 source = "";
                 int id = ++requestId;
                 if (track != null) {
-                    Context context = getContext().getApplicationContext();
+                    Context context = pager.getContext().getApplicationContext();
                     lookup = LOOKUP.submit(() -> {
-                        String clip = resolveVideo(context, track, endpoint);
+                        String clip = resolveVideo(context, track, address, mode == AURA);
                         MAIN.post(() -> {
                             if (id != requestId) return;
                             source = clip;
@@ -170,16 +178,39 @@ public final class TrackSources {
                     });
                 }
             }
-            video.update(source, visible && playing);
+            showVideo(visible ? source : "");
+        }
+
+        private void showVideo(String clip) {
+            if (video != null && !video.source().equals(clip)) {
+                video.release();
+                pager.getOverlay().remove(video);
+                video = null;
+            }
+            if (video == null && !clip.isEmpty()) {
+                video = new CanvasVideo(pager.getContext(), clip);
+                layoutVideo();
+                pager.getOverlay().add(video);
+            }
+            if (video != null) video.setPlaying(playing);
+        }
+
+        private void layoutVideo() {
+            int width = pager.getWidth();
+            int height = pager.getHeight();
+            if (video.getWidth() == width && video.getHeight() == height) return;
+            video.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            video.layout(0, 0, width, height);
         }
 
         void reload() {
-            provider = null;
+            endpoint = null;
             refresh();
         }
     }
 
-    private static String resolveVideo(Context context, SourceCatalog.Track track, String endpoint) {
+    private static String resolveVideo(Context context, SourceCatalog.Track track, String endpoint, boolean automatic) {
         String importedUri = preferences(context).getString("video_" + key(track), "");
         if (!importedUri.isEmpty()) return importedUri;
         if (!track.path.isEmpty()) {
@@ -199,9 +230,16 @@ public final class TrackSources {
         if (endpoint.isEmpty()) return "";
         try {
             String spotify = spotifyOverride(context, track);
+            if (spotify.isEmpty() && automatic) {
+                String video = SourceCatalog.searchAuraCanvas(track);
+                if (!video.isEmpty()) return CanvasFiles.download(context, video);
+            }
             if (spotify.isEmpty()) spotify = SourceCatalog.resolve(track).spotify;
-            return spotify.isEmpty() ? "" : SourceCatalog.canvas(endpoint, spotify);
+            return CanvasFiles.download(context, SourceCatalog.canvas(endpoint, spotify));
         } catch (IOException | JSONException error) {
+            if (!Thread.currentThread().isInterrupted()) {
+                android.util.Log.w("OtoSources", "Canvas non disponibile: " + error.getClass().getSimpleName());
+            }
             return "";
         }
     }
@@ -240,7 +278,7 @@ public final class TrackSources {
                             prefs.edit().putBoolean(ENABLED, enabled).apply();
                             for (Panel panel : PANELS) panel.refresh();
                         })
-                .setNeutralButton("Provider HTTPS", (window, which) -> editProvider(context))
+                .setNeutralButton("Fonte online", (window, which) -> chooseProvider(context))
                 .setPositiveButton("Fine", null);
         if (track != null) dialog.setNegativeButton("Scegli clip", (window, which) -> importVideo(context, track));
         dialog.show();
@@ -277,7 +315,7 @@ public final class TrackSources {
     }
 
     private static void editSpotify(Context context, SourceCatalog.Track track) {
-        EditText input = urlInput(context, "https://open.spotify.com/track/…", spotifyOverride(context, track));
+        EditText input = urlInput(context, "Link o URI Spotify", spotifyOverride(context, track));
         AlertDialog dialog = new AlertDialog.Builder(context)
                 .setTitle("Link del brano su Spotify")
                 .setView(input)
@@ -287,13 +325,40 @@ public final class TrackSources {
             String address = input.getText().toString().trim();
             String link = CatalogLinks.spotifyTrack(address);
             if (!address.isEmpty() && link.isEmpty()) {
-                input.setError("Inserisci il link Spotify a un singolo brano");
+                input.setError("Inserisci un link o URI Spotify a un singolo brano");
                 return;
             }
             preferences(context).edit().putString("spotify_" + key(track), link).apply();
             for (Panel panel : PANELS) panel.reload();
             dialog.dismiss();
         });
+    }
+
+    private static int provider(SharedPreferences prefs) {
+        int previous = prefs.getString(ENDPOINT, "").isEmpty() ? LOCAL : CUSTOM;
+        return prefs.getInt(PROVIDER, previous);
+    }
+
+    private static void chooseProvider(Context context) {
+        SharedPreferences prefs = preferences(context);
+        new AlertDialog.Builder(context).setTitle("Fonte dei Canvas")
+                .setSingleChoiceItems(new String[]{"Solo clip locali", "Aura Music", "Provider HTTPS personalizzato"},
+                        provider(prefs), (dialog, selected) -> {
+                            dialog.dismiss();
+                            if (selected == LOCAL) setProvider(prefs.edit(), LOCAL);
+                            else if (selected == CUSTOM) editProvider(context);
+                            else if (provider(prefs) != AURA) {
+                                new AlertDialog.Builder(context).setTitle("Usare Aura Music?")
+                                        .setMessage("Aura Music riceve l’ID Spotify se hai associato un link. "
+                                                + "Per la ricerca automatica riceve titolo, artista, album e durata.")
+                                        .setNegativeButton(android.R.string.cancel, null)
+                                        .setPositiveButton("Usa Aura Music", (confirmation, which) ->
+                                                setProvider(prefs.edit(), AURA))
+                                        .show();
+                            }
+                        })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private static void editProvider(Context context) {
@@ -312,10 +377,14 @@ public final class TrackSources {
                 input.setError("Inserisci un indirizzo HTTPS senza query o frammento");
                 return;
             }
-            prefs.edit().putString(ENDPOINT, endpoint).apply();
-            for (Panel panel : PANELS) panel.refresh();
+            setProvider(prefs.edit().putString(ENDPOINT, endpoint), endpoint.isEmpty() ? LOCAL : CUSTOM);
             dialog.dismiss();
         });
+    }
+
+    private static void setProvider(SharedPreferences.Editor editor, int provider) {
+        editor.putInt(PROVIDER, provider).apply();
+        for (Panel panel : PANELS) panel.refresh();
     }
 
     private static EditText urlInput(Context context, String hint, String value) {

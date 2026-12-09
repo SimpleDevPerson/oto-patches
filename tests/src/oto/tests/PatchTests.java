@@ -73,6 +73,10 @@ public final class PatchTests {
         eq(false, CatalogLinks.matches("Déjà Vu", "Beyoncé", 240000, "Déjà Vu", "Olivia Rodrigo", 240000));
         String path = "/track/3OHfY25tqY28d16oZczHc8";
         eq("https://open.spotify.com" + path, CatalogLinks.spotifyTrack("https://open.spotify.com/intl-it" + path + "?si=demo"));
+        eq("https://open.spotify.com" + path, CatalogLinks.spotifyTrack("https://open.spotify.com" + path + "/"));
+        eq("https://open.spotify.com" + path, CatalogLinks.spotifyTrack("spotify:track:3OHfY25tqY28d16oZczHc8"));
+        eq("", CatalogLinks.spotifyTrack("spotify:album:3OHfY25tqY28d16oZczHc8"));
+        eq("", CatalogLinks.spotifyTrack("spotify:track:3OHfY25tqY28d16oZczHc8?extra"));
         eq("", CatalogLinks.spotifyTrack("https://open.spotify.com.example.org" + path));
         eq("", CatalogLinks.spotifyTrack("https://open.spotify.com@other.example" + path));
         eq("https://music.youtube.com/watch?v=dQw4w9WgXcQ",
