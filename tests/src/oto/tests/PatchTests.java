@@ -49,6 +49,7 @@ public final class PatchTests {
         queueReorder();
         queueRemoval();
         upcomingPick();
+        upcomingPickWithEarlier();
         queueSections();
         rewindQueue();
         listening();
@@ -201,6 +202,20 @@ public final class PatchTests {
         eq(-1, QueueOrder.upcomingPickPosition(playing, Long::longValue, current, -1));
         eq(6, QueueOrder.upcomingPickPosition(playing, Long::longValue, current, 6));
         eq(List.of(a, c, x, y, b, d), playing);
+    }
+
+    private static void upcomingPickWithEarlier() {
+        long a = SHUFFLE | 1, b = SHUFFLE | 2, c = SHUFFLE | 3, d = SHUFFLE | 4;
+        long manual = MANUAL | 5;
+        long selected = c | QueueOrder.HISTORY_END;
+        List<Long> playing = List.of(a, manual, b, selected, d);
+        QueueSections sections = QueueSections.forTimeline(playing, Long::longValue, 3);
+        eq(QueueSections.MANUAL, sections.before(a));
+        eq(0, sections.before(b));
+        eq(0, sections.before(selected));
+        eq(QueueSections.UPCOMING, sections.before(d));
+        eq(manual, playing.get(next(playing, 3, "NONE", false)));
+        eq(QueueSections.UPCOMING, QueueSections.forTimeline(playing, Long::longValue, 2).before(d));
     }
 
     private static void queueSections() {

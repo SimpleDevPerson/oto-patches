@@ -1,6 +1,6 @@
 # Oto Music Patches
 
-Sette patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.1.4.mpp`.
+Sette patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.1.5.mpp`.
 
 | Patch | Comportamento |
 | --- | --- |
@@ -8,7 +8,7 @@ Sette patch selezionabili singolarmente per Oto Music `com.piyush.music`, versio
 | Scrobbling Last.fm | Aggiunge una pagina **Last.fm** accessibile dalla categoria **LAST.FM** sopra **REPLAYGAIN** nelle impostazioni **Audio**. Usa i metadati dei brani locali e registra gli ascolti oltre 30 secondi di durata al minore fra metà durata e quattro minuti di riproduzione effettiva. |
 | Brani mancanti negli album | Completa la lista dell’album con righe grigie per le tracce senza un file locale e rende riproducibili i singoli della libreria con lo stesso titolo e artista. |
 | Copertine per Collegamento al telefono | Pubblica la copertina già caricata da Oto nella sessione multimediale locale e nella notifica di riproduzione. |
-| Barra di navigazione fluttuante | Aggiunge tre layout per la barra inferiore e il player ridotto, selezionabili in **Temi e colori**. |
+| Barra di navigazione fluttuante | Aggiunge tre layout con anteprima per la barra inferiore e il player ridotto, selezionabili in **Temi e colori**. |
 | Personalizzazione tema Glow | Aggiunge due toggle in **In riproduzione** per la barra ondulata di Material You e le icone arrotondate del player Glow. |
 | Gesti per la coda | Scorri a sinistra per accodare un brano e a destra per aggiungerlo a una playlist o rimuoverlo da quella aperta. |
 
@@ -56,7 +56,7 @@ Morphe Desktop 2.6.3 accetta l’APKM fornito, fonde i 36 moduli e produce un AP
 
 ```powershell
 $apkm = (Resolve-Path -LiteralPath (Read-Host 'Percorso del file APKM di Oto Music 5.1.8')).Path
-$mpp = (Resolve-Path .\build\libs\oto-patches-1.1.4.mpp).Path
+$mpp = (Resolve-Path .\build\libs\oto-patches-1.1.5.mpp).Path
 java -jar $cli list-patches --patches $mpp --with-versions --with-packages
 $verify = @('--exclusive', '--validate', "--verify-with-sdk=$sdk", '-p', $mpp)
 java -jar $cli patch @verify -e 'Coda prioritaria' -o "$work\queue.apk" -r "$work\queue.json" $apkm
@@ -113,7 +113,7 @@ Il punto di inserimento usa le occorrenze di `QueueSong`. L’ordine effettivo �
 
 Aprendo il pannello durante la sessione prioritaria, la lista parte dalla sezione **Coda**. I brani già riprodotti restano nella stessa sezione anche quando si torna a un brano precedente. Il confine viene salvato con la coda e si azzera quando riparte la sequenza casuale. Il pulsante di Oto per raggiungere il brano corrente continua a portare alla riga attiva. Le intestazioni **Coda** e **Riproduzione automatica** usano entrambe Roboto Flex a 26 sp, con un separatore di 1 dp sotto ciascuna. Il layout nasconde il titolo centrato **In coda** e conserva la maniglia.
 
-Toccare un brano in **Riproduzione automatica** lo fa partire subito e lo inserisce in **Coda** quando il player accetta la sorgente. Gli altri brani della sequenza mantengono il proprio ordine e le aggiunte manuali in attesa mantengono la precedenza per il prossimo passaggio.
+Toccare un brano in **Riproduzione automatica** lo fa partire subito e sposta in **Coda** il brano scelto e tutti quelli che lo precedevano nella stessa sezione, nell’ordine della lista. Le aggiunte manuali in attesa mantengono la precedenza per il prossimo passaggio. Per spostare soltanto il brano scelto, disattiva **Accoda anche i brani precedenti** in **Impostazioni → Riproduzione → Audio → Riproduzione automatica**.
 
 Le maniglie di Oto riordinano tutti i brani di **Coda**, compreso quello in riproduzione. Nel seguito automatico si possono riordinare i brani all’interno di **Riproduzione automatica**. Se il brano corrente viene trascinato, la riproduzione continua sulla stessa occorrenza. I brani manuali ancora in attesa mantengono la precedenza anche se il riordino li colloca sopra la riga attiva.
 
