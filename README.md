@@ -1,6 +1,6 @@
 # Oto Music Patches
 
-Sette patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.1.5.mpp`.
+Dieci patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.2.0.mpp`.
 
 | Patch | Comportamento |
 | --- | --- |
@@ -11,6 +11,9 @@ Sette patch selezionabili singolarmente per Oto Music `com.piyush.music`, versio
 | Barra di navigazione fluttuante | Aggiunge tre layout con anteprima per la barra inferiore e il player ridotto, selezionabili in **Temi e colori**. |
 | Personalizzazione tema Glow | Aggiunge due toggle in **In riproduzione** per la barra ondulata di Material You e le icone arrotondate del player Glow. |
 | Gesti per la coda | Scorri a sinistra per accodare un brano e a destra per aggiungerlo a una playlist o rimuoverlo da quella aperta. |
+| Fonti dei brani e Canvas | Collega il brano locale a Spotify e YouTube Music e riproduce una clip Canvas muta sulla copertina nei temi che usano il contenitore copertina di Oto. |
+| Ricerca e streaming online | Aggiunge **YouTube Music** in fondo alla ricerca di Oto. Riproduce i risultati nel player di Oto. |
+| Fonti dei testi | Aggiunge 14 fonti attivabili e riordinabili per la ricerca dei testi, con sincronizzazione parola per parola quando disponibile. |
 
 ## Aggiungi a Morphe Manager
 
@@ -56,7 +59,7 @@ Morphe Desktop 2.6.3 accetta l’APKM fornito, fonde i 36 moduli e produce un AP
 
 ```powershell
 $apkm = (Resolve-Path -LiteralPath (Read-Host 'Percorso del file APKM di Oto Music 5.1.8')).Path
-$mpp = (Resolve-Path .\build\libs\oto-patches-1.1.5.mpp).Path
+$mpp = (Resolve-Path .\build\libs\oto-patches-1.2.0.mpp).Path
 java -jar $cli list-patches --patches $mpp --with-versions --with-packages
 $verify = @('--exclusive', '--validate', "--verify-with-sdk=$sdk", '-p', $mpp)
 java -jar $cli patch @verify -e 'Coda prioritaria' -o "$work\queue.apk" -r "$work\queue.json" $apkm
@@ -66,10 +69,39 @@ java -jar $cli patch @verify -e 'Copertine per Collegamento al telefono' -o "$wo
 java -jar $cli patch @verify -e 'Barra di navigazione fluttuante' -o "$work\navigation.apk" -r "$work\navigation.json" $apkm
 java -jar $cli patch @verify -e 'Personalizzazione tema Glow' -o "$work\glow.apk" -r "$work\glow.json" $apkm
 java -jar $cli patch @verify -e 'Gesti per la coda' -o "$work\swipe.apk" -r "$work\swipe.json" $apkm
-java -jar $cli patch @verify -e 'Coda prioritaria' -e 'Scrobbling Last.fm' -e 'Brani mancanti negli album' -e 'Copertine per Collegamento al telefono' -e 'Barra di navigazione fluttuante' -e 'Personalizzazione tema Glow' -e 'Gesti per la coda' -o "$work\all.apk" -r "$work\all.json" $apkm
+java -jar $cli patch @verify -e 'Fonti dei brani e Canvas' -o "$work\sources.apk" -r "$work\sources.json" $apkm
+java -jar $cli patch @verify -e 'Ricerca e streaming online' -o "$work\online.apk" -r "$work\online.json" $apkm
+java -jar $cli patch @verify -e 'Fonti dei testi' -o "$work\lyrics.apk" -r "$work\lyrics.json" $apkm
+java -jar $cli patch @verify -e 'Coda prioritaria' -e 'Scrobbling Last.fm' -e 'Brani mancanti negli album' -e 'Copertine per Collegamento al telefono' -e 'Barra di navigazione fluttuante' -e 'Personalizzazione tema Glow' -e 'Gesti per la coda' -e 'Fonti dei brani e Canvas' -e 'Ricerca e streaming online' -e 'Fonti dei testi' -o "$work\all.apk" -r "$work\all.json" $apkm
 ```
 
 L'output e la firma di test si trovano nella cartella temporanea. Usa un emulatore o un dispositivo separato dal profilo con i dati Oto dell’utente. Per installare sulla copia di test, esegui `adb -s SERIAL_TEST install "$work\all.apk"` dopo aver verificato il seriale con `adb devices -l`. Il package rimane `com.piyush.music`.
+
+## Fonti dei testi
+
+Apri **Impostazioni → In riproduzione → Fonti dei testi**. Attiva le fonti che vuoi usare e trascina le maniglie per cambiare la priorità. L’ordine viene salvato al rilascio. Il badge **Parola per parola** identifica le fonti compatibili. L’ordine iniziale è Apple Music, lrc.red, Zarz-LRC, LyricsPlus e LRCLIB. Puoi attivare anche NetEase, Musixmatch, QQ Music, Spotify, Deezer, YouTube, KuGou, Genius e BetterLyrics. [Impostazioni dei testi in Mornye](https://github.com/mornyeapp/Mornye/blob/a5ee06b/lib/screens/settings/lyrics_provider_priority_page.dart)
+
+Apri l’editor dei testi di un brano e usa **Cerca testo**. Oto prova le fonti attive nell’ordine scelto, usa il primo risultato disponibile e mostra il nome della fonte. Puoi controllare il testo prima di salvarlo. Quando la fonte fornisce tempi per parola, la patch mantiene i tempi in TTML per il player di Oto. Per provare l’ordine, lascia attivo un solo provider, importa un testo, quindi ripeti con un altro provider e riapri le impostazioni per controllare che le modifiche siano state salvate.
+
+La ricerca invia titolo, artista e, quando supportati, album e durata ai servizi interrogati. Spotify, Deezer e Musixmatch dipendono dalla disponibilità della rispettiva fonte sui server LyricsPlus. BetterLyrics restituisce i brani disponibili nella sua cache pubblica. YouTube Music può limitare i testi in base a brano, area geografica e accesso. [API LyricsPlus](https://github.com/ibratabian17/LyricsPlus/) · [BetterLyrics](https://betterlyrics.org/)
+
+## Ricerca e streaming online
+
+Apri **Cerca nella raccolta** e cerca un titolo o un artista. Nei filtri **Tutti** e **Brani**, i risultati di **YouTube Music** compaiono sotto quelli locali. Tocca un brano della sezione per avviare lo stream nel player di Oto. La coda contiene i risultati della sezione scelta. I risultati online sono disponibili per la sessione corrente e si riproducono tramite letture parziali HTTPS senza salvare il file nella raccolta.
+
+La sezione mostra soltanto le tracce catalogate da YouTube Music come brani audio. Oto richiede copertine quadrate da 768 × 768 pixel quando la sorgente le supporta e mantiene la miniatura originale come alternativa. Lo streaming usa un buffer con prelettura e prepara in anticipo l’indirizzo del brano successivo. La sezione **Testo** usa LRCLIB per i brani online. Cerca la registrazione per titolo, artista e durata e mostra il testo sincronizzato quando disponibile. [LRCLIB API](https://lrclib.net/docs)
+
+La build include NewPipe Extractor v0.26.5 e le sue dipendenze con versioni e checksum fissati. Il resolver JavaScript usa l’interprete Rhino 1.7.15 su Android. Al primo build Gradle scarica gli artefatti con il task `onlineTools`. Le build successive possono usare `--offline`. [NewPipe Extractor v0.26.5](https://github.com/TeamNewPipe/NewPipeExtractor/releases/tag/v0.26.5)
+
+## Fonti dei brani e Canvas
+
+Riproduci un brano locale e apri **Impostazioni → In riproduzione → Fonti del brano e Canvas**. La patch cerca la registrazione su MusicBrainz usando titolo, artista e durata. Apre il brano in Spotify o YouTube Music se la registrazione ha un collegamento univoco. Negli altri casi apre la ricerca del servizio. **Associa un link Spotify** consente di collegare a mano il brano locale a una traccia del catalogo. L’audio continua a essere gestito dal player locale di Oto. [MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API) · [Obsidian Music](https://github.com/Varun7009/Obsidian-Music)
+
+Nel menu **Canvas**, attiva **Mostra il Canvas durante la riproduzione**. Usa **Scegli clip** per associare un MP4 al brano attivo tramite il selettore file di Android. La patch cerca anche un file `nome-del-brano.canvas.mp4` accanto al file audio quando Android concede accesso al percorso. Il video è muto, va in loop e segue lo stato di riproduzione. Senza una clip disponibile resta visibile la copertina di Oto.
+
+Il recupero online richiede un provider Canvas HTTPS compatibile. In **Fonti → Canvas → Provider HTTPS**, inserisci il suo endpoint completo senza query. Oto aggiunge il parametro `trackId` dopo aver risolto o letto l’ID Spotify del brano. Si aspetta una risposta JSON con `data.canvasesList`, `trackUri` uguale a `spotify:track:<id>` e `canvasUrl` HTTPS su `canvaz.scdn.co` o `canvaz-ak.scdn.co`. L’app invia al provider il solo ID Spotify e conserva le associazioni sul dispositivo. [Riferimento dello schema Canvas](https://github.com/Paxsenix0/Spotify-Canvas-API/blob/main/README.md)
+
+Per la prova, apri **Fonti**, verifica entrambi i collegamenti, associa un MP4 e avvia il brano. Controlla pausa, ripresa, cambio brano e chiusura di **In riproduzione**. Per la prova online, configura un provider autorizzato e associa a mano una traccia Spotify con Canvas se MusicBrainz non fornisce un link univoco.
 
 ## Personalizzazione tema Glow
 
@@ -145,9 +177,9 @@ Le opzioni di Last.fm sono state confrontate con la patch Scrobbling per YouTube
 | --- | --- |
 | Identità input | SHA-256 APKM `bb01ef8ee44ed3ff77036a1c819c23315331c25f8827076f2f27b8ac8ef6e25e`. SHA-256 del base APK `0afb5611ab5fcb10513f34d0691b6f636d57110b998d59e38f7dc32f7fb82cd1`. |
 | Analisi input | Manifest, tabella risorse, `classes.dex` e `classes2.dex` ispezionati fuori dal progetto. I fingerprint verificano descrittori, riferimenti e cardinalità dei punti di inserimento. |
-| Test automatizzati | 196 asserzioni JVM, compresi l’ordine della coda e il confronto tra crediti con separatori diversi negli album. Un server finto verifica accesso, scrobbling, classifiche per periodo, risposte vuote ed errori del profilo Last.fm. |
-| Applicazione APKM | Morphe e Android SDK hanno verificato il bundle con tutte e sette le patch sulla copia con package separato. Rapporti JSON e log in `$work`. |
-| Dispositivo | La copia con package separato è stata installata e avviata su Android. Sul Galaxy sono stati verificati l’aggiunta alla coda, il selettore playlist dalla raccolta e dalla ricerca e la rimozione in una playlist temporanea. La resa delle nuove icone durante il gesto, l’apertura nei servizi esterni e il vetro satinato prima del primo brano restano da verificare. |
+| Test automatizzati | 245 controlli JVM. Coprono l’ordine della coda, il confronto dei metadati degli album, i formati e la priorità delle fonti dei testi e la scelta delle copertine. Un server finto verifica accesso, scrobbling, classifiche per periodo e risposte Last.fm. |
+| Applicazione APKM | Morphe e Android SDK hanno verificato il bundle con tutte e dieci le patch sulla copia con package separato. Rapporti JSON e log in `$work`. |
+| Dispositivo | La copia con package separato è stata installata e avviata su Android. Sul Galaxy sono stati verificati i gesti per la coda e per le playlist, la copertina nel player YouTube Music, oltre un minuto di streaming a velocità normale e la ripresa dopo un salto di posizione. |
 | Account Last.fm reale | Il collegamento e la visualizzazione delle statistiche con un account reale restano da verificare su Android. |
 
 Sulla copia Android verifica l’avvio e ripeti questi scenari con file locali.
