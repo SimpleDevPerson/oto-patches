@@ -1,17 +1,24 @@
 package oto.navigation;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.SharedPreferences;
 import android.content.res.TypedArray;
 import android.graphics.Color;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.CompoundButton;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
 import android.widget.TextView;
 
 public final class LayoutChoice {
@@ -33,6 +40,20 @@ public final class LayoutChoice {
     private static final int ROW_SUMMARY = 0x7f0a03c2;
     private static final int ROW_VALUE = 0x7f0a03c7;
     private static final int ROW_TOGGLE = 0x7f0a03c3;
+    private static final int THEME_DIALOG = 0x7f0d0050;
+    private static final int THEME_CARD = 0x7f0d00a7;
+    private static final int DIALOG_TITLE = 0x7f0a01ec;
+    private static final int DIALOG_DESCRIPTION = 0x7f0a01ea;
+    private static final int THEME_LIST = 0x7f0a0393;
+    private static final int THEME_FOOTER = 0x7f0a0320;
+    private static final int PREVIEW_CARD = 0x7f0a0501;
+    private static final int PREVIEW_FRAME = 0x7f0a0502;
+    private static final int PREVIEW_IMAGE = 0x7f0a04ae;
+    private static final int PREVIEW_LABEL = 0x7f0a06a6;
+    private static final int DIALOG_BACKGROUND = 0x7f080200;
+    private static final int DIALOG_ELEVATION = 0x7f07060b;
+    private static final int COLOR_PRIMARY = 0x7f040167;
+    private static final int COLOR_SURFACE = 0x7f040175;
     private static final String THEME_FRAGMENT = "com.piyush.music.fragments.theme.ThemeFragment";
     private static volatile int cachedLayout = -1;
     private static volatile Boolean cachedGlow;
@@ -102,19 +123,7 @@ public final class LayoutChoice {
         row.findViewById(ROW_SUMMARY).setVisibility(View.GONE);
         TextView value = row.findViewById(ROW_VALUE);
         value.setText(OPTIONS[layout(context)]);
-        row.setOnClickListener(view -> new AlertDialog.Builder(context)
-                .setTitle(TITLE)
-                .setSingleChoiceItems(OPTIONS, layout(context), (dialog, choice) -> {
-                    dialog.dismiss();
-                    if (choice == layout(context)) return;
-                    preferences(context).edit().putInt(KEY, choice).apply();
-                    cachedLayout = choice;
-                    value.setText(OPTIONS[choice]);
-                    Activity activity = activity(context);
-                    if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) activity.recreate();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show());
+        row.setOnClickListener(view -> showLayoutDialog(context, value));
         group.addView(row);
 
         addToggle(inflater, group, "Glow del mini player", "Usa i colori della copertina del brano",
@@ -131,6 +140,111 @@ public final class LayoutChoice {
             if (activity != null) FloatingNavigation.frostedChanged(activity);
         });
     }
+
+    private static void showLayoutDialog(Context context, TextView value) {
+        LayoutInflater inflater = LayoutInflater.from(context);
+        View content = inflater.inflate(THEME_DIALOG, null);
+        ((TextView) content.findViewById(DIALOG_TITLE)).setText(TITLE);
+        content.findViewById(DIALOG_DESCRIPTION).setVisibility(View.GONE);
+        content.findViewById(THEME_FOOTER).setVisibility(View.GONE);
+
+        View originalList = content.findViewById(THEME_LIST);
+        ViewGroup parent = (ViewGroup) originalList.getParent();
+        HorizontalScrollView scroll = new HorizontalScrollView(context);
+        scroll.setPaddingRelative(originalList.getPaddingStart(), 0, originalList.getPaddingEnd(), 0);
+        scroll.setClipToPadding(false);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        ViewGroup.LayoutParams listParams = originalList.getLayoutParams();
+        int listIndex = parent.indexOfChild(originalList);
+        parent.removeViewAt(listIndex);
+        parent.addView(scroll, listIndex, listParams);
+        LinearLayout cards = new LinearLayout(context);
+        scroll.addView(cards, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+
+        int surface;
+        int primary;
+        int onSurface;
+        TypedArray colors = context.obtainStyledAttributes(new int[]{
+                android.R.attr.textColorPrimary, COLOR_PRIMARY, COLOR_SURFACE
+        });
+        try {
+            onSurface = colors.getColor(0, Color.BLACK);
+            primary = colors.getColor(1, onSurface);
+            surface = colors.getColor(2, Color.BLACK);
+        } finally {
+            colors.recycle();
+        }
+        float density = context.getResources().getDisplayMetrics().density;
+        float elevation = context.getResources().getDimension(DIALOG_ELEVATION);
+        Drawable background = context.getDrawable(DIALOG_BACKGROUND).mutate();
+        Dialog dialog = createLayoutDialog(context, content, background, surface, elevation);
+        int selected = layout(context);
+        View selectedCard = null;
+        for (int index = 0; index < OPTIONS.length; index++) {
+            int choice = index;
+            boolean checked = choice == selected;
+            View card = inflater.inflate(THEME_CARD, cards, false);
+            TextView label = card.findViewById(PREVIEW_LABEL);
+            label.setMaxLines(2);
+            label.setText(OPTIONS[choice]);
+            View image = card.findViewById(PREVIEW_IMAGE);
+            image.setVisibility(View.GONE);
+            FrameLayout frame = card.findViewById(PREVIEW_FRAME);
+            frame.addView(new LayoutPreview(context, choice != MATERIAL, choice == FLOATING_PLAYER,
+                    surface, primary, onSurface), 0, new FrameLayout.LayoutParams(-1, -1));
+            if (checked) {
+                setPreviewStroke(card.findViewById(PREVIEW_CARD), Math.round(2 * density), primary);
+                selectedCard = card;
+            }
+            card.setFocusable(true);
+            card.setContentDescription(OPTIONS[choice]);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            card.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override
+                public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setClassName(RadioButton.class.getName());
+                    info.setCheckable(true);
+                    info.setChecked(checked);
+                }
+            });
+            card.setOnClickListener(view -> {
+                dialog.dismiss();
+                if (choice == layout(context)) return;
+                preferences(context).edit().putInt(KEY, choice).apply();
+                cachedLayout = choice;
+                value.setText(OPTIONS[choice]);
+                Activity activity = activity(context);
+                if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) activity.recreate();
+            });
+            if (choice == OPTIONS.length - 1) {
+                ((LinearLayout.LayoutParams) card.getLayoutParams()).setMarginEnd(0);
+            }
+            cards.addView(card);
+        }
+        if (selectedCard != null && selected != 0) {
+            View current = selectedCard;
+            scroll.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View view, int left, int top, int right, int bottom,
+                                           int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    view.removeOnLayoutChangeListener(this);
+                    Rect bounds = new Rect(0, 0, current.getWidth(), current.getHeight());
+                    current.requestRectangleOnScreen(bounds, true);
+                }
+            });
+        }
+        dialog.show();
+    }
+
+    // FloatingNavigationPatch connects these methods to Oto's dialog builder and MaterialCardView.
+    private static Dialog createLayoutDialog(Context context, View content, Drawable background,
+                                             int surface, float elevation) {
+        throw new AssertionError("Manca il collegamento al popup di Oto");
+    }
+
+    private static void setPreviewStroke(View card, int width, int color) {}
 
     private static void addToggle(LayoutInflater inflater, LinearLayout group, String title, String summary,
                                   boolean enabled, CompoundButton.OnCheckedChangeListener listener) {

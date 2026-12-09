@@ -2,6 +2,7 @@ package oto.patches
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.removeInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.smali.ExternalLabel
@@ -32,6 +33,17 @@ private const val MEDIA_METADATA = "Landroid/media/MediaMetadata;"
 private const val SET_METADATA = "Landroid/media/session/MediaSession;->setMetadata($MEDIA_METADATA)V"
 private const val DRAW_CHILDREN = "Landroid/view/View;->dispatchDraw(Landroid/graphics/Canvas;)V"
 private const val ADD_SHEET_PATH = "Landroid/graphics/Path;->addRoundRect(Landroid/graphics/RectF;[FLandroid/graphics/Path\$Direction;)V"
+private const val THEME_DIALOG = "Lcom/piyush/music/dialogs/theme/SelectNowPlayingThemeDialog;"
+private const val DIALOG_BASE = "Lć;"
+private const val DIALOG_BUILDER = "Lιܴ;"
+private const val CREATE_DIALOG_BUILDER = "$DIALOG_BASE->ạ()$DIALOG_BUILDER"
+private const val DIALOG_DRAWABLE = "$DIALOG_BUILDER->â:Landroid/graphics/drawable/Drawable;"
+private const val DIALOG_BUILDER_CONTENT = "Lρ́;->á:Ljava/lang/Object;"
+private const val DIALOG_CONTENT = "La߬;->a̎:Landroid/view/View;"
+private const val ELEVATION_OVERLAY = "Leؕ;"
+private const val APPLY_ELEVATION = "$ELEVATION_OVERLAY->à(IF)I"
+private const val CREATE_DIALOG = "Lρ́;->ã()La߰;"
+private const val MATERIAL_CARD = "Lcom/google/android/material/card/MaterialCardView;"
 
 @Suppress("unused")
 val floatingNavigationPatch = patch(
@@ -82,6 +94,41 @@ val floatingNavigationPatch = patch(
         val container = (settings.implementation!!.instructions[render] as FiveRegisterInstruction).registerC
         settings.addInstruction(render + 1,
             "invoke-static {v$container, p0}, $LAYOUT_CHOICE->addThemeSection(Landroid/widget/LinearLayout;Ljava/lang/Object;)V")
+
+        method("popup Stile della schermata In riproduzione", THEME_DIALOG, "a̟()Landroid/app/Dialog;",
+            CREATE_DIALOG_BUILDER, DIALOG_BUILDER_CONTENT, DIALOG_CONTENT, "Lρ́;->a̅()La߰;")
+        method("sfondo del popup In riproduzione", DIALOG_BASE, "ạ()$DIALOG_BUILDER",
+            APPLY_ELEVATION, DIALOG_DRAWABLE, "$DIALOG_BUILDER-><init>(Landroid/content/Context;I)V")
+        method("contorno dell’anteprima del tema", "Lј͠;", "a̋(Lо̸;I)V",
+            "$MATERIAL_CARD->setStrokeColor(I)V", "$MATERIAL_CARD->setStrokeWidth(I)V")
+
+        val createDialog = method("creazione del popup Layout", LAYOUT_CHOICE,
+            "createLayoutDialog(Landroid/content/Context;Landroid/view/View;Landroid/graphics/drawable/Drawable;IF)Landroid/app/Dialog;")
+        createDialog.removeInstructions(0, createDialog.implementation!!.instructions.size)
+        // Use the same theme overlay and inset background as SelectNowPlayingThemeDialog.
+        createDialog.addInstructions(0, """
+            new-instance v0, $ELEVATION_OVERLAY
+            invoke-direct {v0, p0}, $ELEVATION_OVERLAY-><init>(Landroid/content/Context;)V
+            invoke-virtual {v0, p3, p4}, $APPLY_ELEVATION
+            move-result p3
+            invoke-virtual {p2, p3}, Landroid/graphics/drawable/Drawable;->setTint(I)V
+            new-instance v0, $DIALOG_BUILDER
+            const p3, 0x7f150260
+            invoke-direct {v0, p0, p3}, $DIALOG_BUILDER-><init>(Landroid/content/Context;I)V
+            iput-object p2, v0, $DIALOG_DRAWABLE
+            iget-object p2, v0, $DIALOG_BUILDER_CONTENT
+            check-cast p2, La߬;
+            iput-object p1, p2, $DIALOG_CONTENT
+            invoke-virtual {v0}, $CREATE_DIALOG
+            move-result-object v0
+            return-object v0
+        """)
+        val setStroke = method("contorno dell’anteprima del layout", LAYOUT_CHOICE, "setPreviewStroke(Landroid/view/View;II)V")
+        setStroke.addInstructions(0, """
+            check-cast p0, $MATERIAL_CARD
+            invoke-virtual {p0, p1}, $MATERIAL_CARD->setStrokeWidth(I)V
+            invoke-virtual {p0, p2}, $MATERIAL_CARD->setStrokeColor(I)V
+        """)
 
         val miniPlayer = method("contenuto del player ridotto", MINI_PLAYER, VIEW_CREATED, MINI_SUPER,
             "Lcom/piyush/music/widget/viewpager2/ViewPager2;->setPositionsToJump(I)V")
