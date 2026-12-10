@@ -24,7 +24,7 @@ final class SourceCatalog {
     private static final String MUSICBRAINZ = "https://musicbrainz.org/ws/2/recording";
     private static final int MAX_RESPONSE = 384 * 1024;
     private static final long CACHE_MS = 15 * 60 * 1000;
-    private static final LruCache<Track, Links> CACHE = new LruCache<>(64);
+    private static final LruCache<Track, SpotifyLink> SPOTIFY_LINKS = new LruCache<>(64);
     private static final LruCache<String, CanvasResult> CANVASES = new LruCache<>(64);
 
     static final class Track {
@@ -66,42 +66,27 @@ final class SourceCatalog {
         }
     }
 
-    static final class Links {
-        final String spotify;
-        final String youtubeMusic;
+    private static final class SpotifyLink {
+        final String address;
         final long fetchedAt = SystemClock.elapsedRealtime();
 
-        Links(String spotify, String youtubeMusic) {
-            this.spotify = spotify;
-            this.youtubeMusic = youtubeMusic;
-        }
-
-        String[] labels() {
-            return new String[]{spotify.isEmpty() ? "Cerca su Spotify" : "Apri in Spotify",
-                    youtubeMusic.isEmpty() ? "Cerca su YouTube Music" : "Apri in YouTube Music",
-                    "Associa un link Spotify"};
-        }
-
-        String link(int service, Track track) {
-            String query = CatalogLinks.encode(track.query());
-            if (service == 0) return spotify.isEmpty() ? "https://open.spotify.com/search/" + query.replace("+", "%20") : spotify;
-            return youtubeMusic.isEmpty() ? "https://music.youtube.com/search?q=" + query : youtubeMusic;
+        SpotifyLink(String address) {
+            this.address = address;
         }
     }
 
     private SourceCatalog() {}
 
     // Called on the resolver's single background thread.
-    static Links resolve(Track track) throws IOException, JSONException {
-        Links cached = CACHE.get(track);
-        if (cached != null && SystemClock.elapsedRealtime() - cached.fetchedAt < CACHE_MS) return cached;
-        Links result = new Links("", "");
+    static String resolveSpotify(Track track) throws IOException, JSONException {
+        SpotifyLink cached = SPOTIFY_LINKS.get(track);
+        if (cached != null && SystemClock.elapsedRealtime() - cached.fetchedAt < CACHE_MS) return cached.address;
+        String result = "";
         if (!track.title.trim().isEmpty() && !track.artist.trim().isEmpty()) {
             String query = "recording:" + MusicBrainzRequests.phrase(track.title) + " AND artist:" + MusicBrainzRequests.phrase(track.artist);
             JSONArray entries = musicBrainz(MUSICBRAINZ + "?fmt=json&limit=18&query=" + CatalogLinks.encode(query))
                     .optJSONArray("recordings");
             Set<String> spotify = new LinkedHashSet<>();
-            Set<String> youtube = new LinkedHashSet<>();
             for (String id : candidates(entries, track)) {
                 JSONArray relations = musicBrainz(MUSICBRAINZ + "/" + id + "?fmt=json&inc=url-rels")
                         .optJSONArray("relations");
@@ -111,12 +96,11 @@ final class SourceCatalog {
                     JSONObject url = relation == null ? null : relation.optJSONObject("url");
                     if (url == null || relation.optBoolean("ended")) continue;
                     addIfPresent(spotify, CatalogLinks.spotifyTrack(url.optString("resource")));
-                    addIfPresent(youtube, CatalogLinks.youtubeMusicTrack(url.optString("resource")));
                 }
             }
-            result = new Links(unique(spotify), unique(youtube));
+            result = unique(spotify);
         }
-        CACHE.put(track, result);
+        SPOTIFY_LINKS.put(track, new SpotifyLink(result));
         return result;
     }
 

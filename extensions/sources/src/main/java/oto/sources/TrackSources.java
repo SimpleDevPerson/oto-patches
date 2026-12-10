@@ -2,7 +2,6 @@ package oto.sources;
 
 import android.app.AlertDialog;
 import android.app.Service;
-import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -29,7 +28,6 @@ import android.widget.CompoundButton;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -127,11 +125,6 @@ public final class TrackSources {
         });
         background.setOnClickListener(view -> toggle.toggle());
         group.addView(background);
-        settingsAction(inflater, group, "Fonti del brano", "Collegamenti a Spotify e YouTube Music", view -> {
-            SourceCatalog.Track track = active;
-            if (track == null) Toast.makeText(context, "Avvia un brano per cercare i suoi collegamenti", Toast.LENGTH_SHORT).show();
-            else openSources(context, track);
-        });
     }
 
     private static void settingsAction(LayoutInflater inflater, LinearLayout group, String title, String detail,
@@ -539,7 +532,7 @@ public final class TrackSources {
                 String video = SourceCatalog.searchAuraCanvas(track);
                 if (!video.isEmpty()) return video;
             }
-            if (spotify.isEmpty()) spotify = SourceCatalog.resolve(track).spotify;
+            if (spotify.isEmpty()) spotify = SourceCatalog.resolveSpotify(track);
             return SourceCatalog.canvas(endpoint, spotify);
         } catch (IOException | JSONException error) {
             if (!Thread.currentThread().isInterrupted()) {
@@ -549,39 +542,17 @@ public final class TrackSources {
         }
     }
 
-    private static void openSources(Context context, SourceCatalog.Track track) {
-        SourceCatalog.Links[] links = {new SourceCatalog.Links(spotifyOverride(context, track), "")};
-        AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle("Fonti del brano")
-                .setItems(links[0].labels(), (d, index) -> {
-                    if (index == 2) editSpotify(context, track);
-                    else open(context, links[0].link(index, track));
-                })
-                .setNeutralButton("Canvas", (d, which) -> canvasSettings(context, track))
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-        LOOKUP.execute(() -> {
-            try {
-                SourceCatalog.Links result = sources(context, track);
-                MAIN.post(() -> {
-                    if (!dialog.isShowing()) return;
-                    links[0] = result;
-                    dialog.getListView().setAdapter(new android.widget.ArrayAdapter<>(
-                            context, android.R.layout.select_dialog_item, result.labels()));
-                });
-            } catch (IOException | JSONException error) {
-                // The two search links are already available.
-            }
-        });
-    }
-
     private static void canvasSettings(Context context, SourceCatalog.Track track) {
-        AlertDialog.Builder dialog = new AlertDialog.Builder(context).setTitle("Canvas")
-                .setMessage("Tocca il pulsante nell’angolo inferiore destro della copertina per mostrare il Canvas del brano.")
-                .setNeutralButton("Fonte online", (window, which) -> chooseProvider(context))
-                .setPositiveButton("Fine", null);
-        if (track != null) dialog.setNegativeButton("Scegli clip", (window, which) -> importVideo(context, track));
-        dialog.show();
+        String[] options = track == null ? new String[]{"Fonte online"}
+                : new String[]{"Fonte online", "Scegli clip", "Associa un link Spotify"};
+        new AlertDialog.Builder(context).setTitle("Configura Canvas")
+                .setItems(options, (dialog, selected) -> {
+                    if (selected == 0) chooseProvider(context);
+                    else if (selected == 1) importVideo(context, track);
+                    else editSpotify(context, track);
+                })
+                .setPositiveButton("Fine", null)
+                .show();
     }
 
     private static void importVideo(Context context, SourceCatalog.Track track) {
@@ -635,8 +606,8 @@ public final class TrackSources {
     }
 
     private static int provider(SharedPreferences prefs) {
-        int previous = prefs.getString(ENDPOINT, "").isEmpty() ? LOCAL : CUSTOM;
-        return prefs.getInt(PROVIDER, previous);
+        int defaultProvider = prefs.getString(ENDPOINT, "").isEmpty() ? AURA : CUSTOM;
+        return prefs.getInt(PROVIDER, defaultProvider);
     }
 
     private static void chooseProvider(Context context) {
@@ -696,12 +667,6 @@ public final class TrackSources {
         return input;
     }
 
-    private static SourceCatalog.Links sources(Context context, SourceCatalog.Track track) throws IOException, JSONException {
-        SourceCatalog.Links result = SourceCatalog.resolve(track);
-        String override = spotifyOverride(context, track);
-        return override.isEmpty() ? result : new SourceCatalog.Links(override, result.youtubeMusic);
-    }
-
     private static String spotifyOverride(Context context, SourceCatalog.Track track) {
         return preferences(context).getString("spotify_" + key(track), "");
     }
@@ -709,14 +674,6 @@ public final class TrackSources {
     private static String key(SourceCatalog.Track track) {
         String identity = track.path.isEmpty() ? track.query() + "\n" + track.length : track.path;
         return UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString();
-    }
-
-    private static void open(Context context, String address) {
-        try {
-            context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
-        } catch (ActivityNotFoundException error) {
-            Toast.makeText(context, "Nessuna app disponibile per aprire il collegamento", Toast.LENGTH_SHORT).show();
-        }
     }
 
     private static SharedPreferences preferences(Context context) {

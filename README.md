@@ -1,6 +1,6 @@
 # Oto Music Patches
 
-Dieci patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.2.3.mpp`.
+Dieci patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.2.4.mpp`.
 
 | Patch | Comportamento |
 | --- | --- |
@@ -11,7 +11,7 @@ Dieci patch selezionabili singolarmente per Oto Music `com.piyush.music`, versio
 | Barra di navigazione fluttuante | Aggiunge tre layout con anteprima per la barra inferiore e il player ridotto, selezionabili in **Temi e colori**. |
 | Personalizzazione tema Glow | Aggiunge due toggle in **In riproduzione** per la barra ondulata di Material You e le icone arrotondate del player Glow. |
 | Gesti per la coda | Scorri a sinistra per accodare un brano e a destra per aggiungerlo a una playlist o rimuoverlo da quella aperta. |
-| Fonti dei brani e Canvas | Collega il brano locale a Spotify e YouTube Music e riproduce una clip Canvas muta sulla copertina di **In riproduzione**, anche nei temi Expressive ed Editoriale. |
+| Fonti dei brani e Canvas | Cerca i Canvas di Spotify tramite Aura Music e riproduce il video muto in **In riproduzione**. Supporta anche le clip locali. |
 | Ricerca e streaming online | Aggiunge **YouTube Music** in fondo alla ricerca di Oto. Riproduce i risultati nel player di Oto. |
 | Fonti dei testi | Aggiunge 14 fonti attivabili e riordinabili per la ricerca dei testi, con sincronizzazione parola per parola quando disponibile. |
 
@@ -59,7 +59,7 @@ Morphe Desktop 2.6.3 accetta l’APKM fornito, fonde i 36 moduli e produce un AP
 
 ```powershell
 $apkm = (Resolve-Path -LiteralPath (Read-Host 'Percorso del file APKM di Oto Music 5.1.8')).Path
-$mpp = (Resolve-Path .\build\libs\oto-patches-1.2.3.mpp).Path
+$mpp = (Resolve-Path .\build\libs\oto-patches-1.2.4.mpp).Path
 java -jar $cli list-patches --patches $mpp --with-versions --with-packages
 $verify = @('--exclusive', '--validate', "--verify-with-sdk=$sdk", '-p', $mpp)
 java -jar $cli patch @verify -e 'Coda prioritaria' -o "$work\queue.apk" -r "$work\queue.json" $apkm
@@ -95,19 +95,17 @@ La build include NewPipe Extractor v0.26.5 e le sue dipendenze con versioni e ch
 
 ## Fonti dei brani e Canvas
 
-Riproduci un brano locale e apri **Impostazioni → In riproduzione → Canvas → Fonti del brano**. La patch cerca la registrazione su MusicBrainz usando titolo, artista e durata. Apre il brano in Spotify o YouTube Music se la registrazione ha un collegamento univoco. Negli altri casi apre la ricerca del servizio. **Associa un link Spotify** consente di collegare a mano il brano locale a una traccia del catalogo. L’audio continua a essere gestito dal player locale di Oto. [MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API) · [Obsidian Music](https://github.com/Varun7009/Obsidian-Music)
-
 Canvas è spento all’avvio. Il pulsante **Canvas** compare nell’angolo inferiore destro della copertina quando Oto trova una clip. Toccalo per mostrare il video e toccalo di nuovo per tornare alla copertina. La scelta vale durante la sessione anche per i brani successivi. Se un brano è senza clip, Oto mostra la copertina e riprende a mostrare i Canvas quando ne trova un altro.
 
 **Impostazioni → In riproduzione → Canvas come sfondo** è attivo per impostazione predefinita. Il video riempie la schermata dietro la copertina e i controlli. Al cambio brano, il video uscente sfuma verso lo sfondo di Oto e quello successivo appare in dissolvenza quando è pronto. Il pulsante sulla copertina continua a controllare la visualizzazione del video.
 
 Funziona anche con i brani locali. In **Impostazioni → In riproduzione → Configura Canvas → Scegli clip** puoi associare un MP4 al brano tramite il selettore file di Android. La patch cerca anche un file `nome-del-brano.canvas.mp4` accanto al file audio quando Android concede accesso al percorso. Il video è muto, va in loop e segue lo stato di riproduzione e lo scorrimento della copertina.
 
-Per scaricare i Canvas di Spotify, apri **Impostazioni → In riproduzione → Configura Canvas → Fonte online → Aura Music** e conferma con **Attiva Aura Music**. Quando apri il player, Aura Music cerca il video usando titolo, artista, album e durata. Se hai associato un link o un URI Spotify al brano, invia solo l’ID di quella traccia. Quando la visualizzazione è attiva, Oto scarica il video dal CDN di Spotify in una cache temporanea e dà precedenza alle clip locali. Se la ricerca trova una versione diversa da quella che vuoi, associa il link Spotify alla traccia corretta. [Aura Music Canvas Server](https://github.com/TeamAuraMusic/AuraMusicCanvasServer)
+Aura Music è la fonte online predefinita. Quando apri il player, cerca il video usando titolo, artista, album e durata. Se vuoi indicare una versione precisa, apri **Impostazioni → In riproduzione → Configura Canvas → Associa un link Spotify** e incolla il link o l’URI Spotify. Aura Music riceve solo l’ID della traccia associata. Quando la visualizzazione è attiva, Oto scarica il video dal CDN di Spotify in una cache temporanea e dà precedenza alle clip locali. [Aura Music Canvas Server](https://github.com/TeamAuraMusic/AuraMusicCanvasServer)
 
-In **Fonte online** puoi scegliere anche **Solo clip locali** o **Provider HTTPS personalizzato**. Il provider personalizzato riceve solo il parametro `trackId`, risolto tramite l’associazione manuale o MusicBrainz, e deve restituire `data.canvasesList` con un `trackUri` corrispondente e un `canvasUrl` HTTPS su `canvaz.scdn.co` o `canvaz-ak.scdn.co`. [Riferimento dello schema Canvas](https://github.com/Paxsenix0/Spotify-Canvas-API/blob/main/README.md)
+In **Configura Canvas → Fonte online** puoi scegliere anche **Solo clip locali** o **Provider HTTPS personalizzato**. Le scelte già salvate restano attive. Il provider personalizzato riceve il parametro `trackId`, risolto tramite l’associazione manuale o MusicBrainz, e deve restituire `data.canvasesList` con un `trackUri` corrispondente e un `canvasUrl` HTTPS su `canvaz.scdn.co` o `canvaz-ak.scdn.co`. [Riferimento dello schema Canvas](https://github.com/Paxsenix0/Spotify-Canvas-API/blob/main/README.md)
 
-Per la prova, attiva Aura Music, apri **In riproduzione** su un brano con Canvas, ad esempio *Kill Bill* di SZA, e tocca **Canvas**. Controlla pausa, ripresa, passaggio a un brano senza Canvas e ritorno a uno che ce l’ha. Prova anche un brano locale e associagli un MP4 per verificare la precedenza della clip locale.
+Per la prova, apri **In riproduzione** su un brano con Canvas, ad esempio *Kill Bill* di SZA, e tocca **Canvas**. Controlla pausa, ripresa, passaggio a un brano senza Canvas e ritorno a uno che ce l’ha. Prova anche un brano locale e associagli un MP4 per verificare la precedenza della clip locale.
 
 ## Personalizzazione tema Glow
 

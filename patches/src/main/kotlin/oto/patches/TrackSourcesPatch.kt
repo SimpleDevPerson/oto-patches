@@ -16,7 +16,7 @@ private const val COVER_IMAGE = "Laۗ;->a̛:Lcom/piyush/music/widget/player/Squa
 @Suppress("unused")
 val trackSourcesPatch = patch(
     name = "Fonti dei brani e Canvas",
-    description = "Trova il brano locale su Spotify e YouTube Music e mostra clip Canvas in In riproduzione.",
+    description = "Mostra i Canvas di Spotify o le clip locali in In riproduzione.",
     default = false,
 ) {
     compatibleWith(otoTarget)
