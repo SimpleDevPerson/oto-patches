@@ -34,6 +34,7 @@ val nowPlayingGlowPatch = patch(
     default = false,
 ) {
     compatibleWith(otoTarget)
+    dependsOn(coverSliding)
     extendWith("extensions/glow.mpe")
     execute {
         verifyTarget()

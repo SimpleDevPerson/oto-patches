@@ -21,6 +21,7 @@ val trackSourcesPatch = patch(
 ) {
     compatibleWith(otoTarget)
     dependsOn(catalogExtension)
+    dependsOn(coverSliding)
     extendWith("extensions/sources.mpe")
     execute {
         verifyTarget()

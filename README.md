@@ -1,6 +1,6 @@
 # Oto Music Patches
 
-Dieci patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.2.2.mpp`.
+Dieci patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.2.3.mpp`.
 
 | Patch | Comportamento |
 | --- | --- |
@@ -59,7 +59,7 @@ Morphe Desktop 2.6.3 accetta l’APKM fornito, fonde i 36 moduli e produce un AP
 
 ```powershell
 $apkm = (Resolve-Path -LiteralPath (Read-Host 'Percorso del file APKM di Oto Music 5.1.8')).Path
-$mpp = (Resolve-Path .\build\libs\oto-patches-1.2.2.mpp).Path
+$mpp = (Resolve-Path .\build\libs\oto-patches-1.2.3.mpp).Path
 java -jar $cli list-patches --patches $mpp --with-versions --with-packages
 $verify = @('--exclusive', '--validate', "--verify-with-sdk=$sdk", '-p', $mpp)
 java -jar $cli patch @verify -e 'Coda prioritaria' -o "$work\queue.apk" -r "$work\queue.json" $apkm
@@ -112,6 +112,8 @@ Per la prova, attiva Aura Music, apri **In riproduzione** su un brano con Canvas
 ## Personalizzazione tema Glow
 
 In **Impostazioni → In riproduzione → Personalizzazione tema Glow**, **Barra di avanzamento ondulata** anima solo il tratto a sinistra dell’indicatore durante la riproduzione. Le onde crescono gradualmente quando il brano parte e si appiattiscono quando lo metti in pausa. Il tratto a destra resta dritto. L’opzione è attiva dopo il primo avvio della versione 1.1.1 e puoi disattivarla in qualsiasi momento. **Icone arrotondate** aggiorna Precedente, Successivo, Shuffle, Ripeti e Preferiti. Entrambe le opzioni si applicano al tema Glow.
+
+Lo scorrimento delle copertine segue il brano selezionato anche durante salti ravvicinati con **Precedente** e **Successivo**.
 
 Le icone Shuffle, Repeat e Heart usano i tracciati SVG originali di Font Awesome Free 6.7.2. Precedente e Successivo usano i tracciati originali Font Awesome Free del simbolo Step Backward, con riflessione orizzontale per Successivo. Le icone sono distribuite secondo CC BY 4.0. Fonte e attribuzione sono indicate qui: [Font Awesome Free](https://github.com/FortAwesome/Font-Awesome).
 
@@ -183,7 +185,7 @@ Le opzioni di Last.fm sono state confrontate con la patch Scrobbling per YouTube
 | --- | --- |
 | Identità input | SHA-256 APKM `bb01ef8ee44ed3ff77036a1c819c23315331c25f8827076f2f27b8ac8ef6e25e`. SHA-256 del base APK `0afb5611ab5fcb10513f34d0691b6f636d57110b998d59e38f7dc32f7fb82cd1`. |
 | Analisi input | Manifest, tabella risorse, `classes.dex` e `classes2.dex` ispezionati fuori dal progetto. I fingerprint verificano descrittori, riferimenti e cardinalità dei punti di inserimento. |
-| Test automatizzati | 260 controlli JVM. Coprono l’ordine della coda, la selezione dei brani mancanti, i link e gli URI Spotify, i formati e la priorità delle fonti dei testi, la scelta delle copertine e il riuso e l’aggiornamento delle sorgenti audio. Un server finto verifica accesso, scrobbling, classifiche per periodo e risposte Last.fm. |
+| Test automatizzati | 263 controlli JVM. Coprono l’ordine della coda, la stabilità degli identificatori delle pagine del player, la selezione dei brani mancanti, i link e gli URI Spotify, i formati e la priorità delle fonti dei testi, la scelta delle copertine e il riuso e l’aggiornamento delle sorgenti audio. Un server finto verifica accesso, scrobbling, classifiche per periodo e risposte Last.fm. |
 | Applicazione APKM | Morphe e Android SDK hanno verificato il bundle con tutte e dieci le patch sulla copia con package separato. Rapporti JSON e log in `$work`. |
 | Dispositivo | La copia con package separato è stata installata e avviata su Android. Sul Galaxy sono stati verificati i gesti per la coda e per le playlist, la copertina nel player YouTube Music, oltre un minuto di streaming a velocità normale e la ripresa dopo un salto di posizione. |
 | Account Last.fm reale | Il collegamento e la visualizzazione delle statistiche con un account reale restano da verificare su Android. |
