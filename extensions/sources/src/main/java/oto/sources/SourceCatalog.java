@@ -10,12 +10,14 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import oto.catalog.MusicBrainzRequests;
 
 final class SourceCatalog {
     static final String AURA_CANVAS = "https://canvas.auramusic.site/api/canvas";
@@ -24,7 +26,6 @@ final class SourceCatalog {
     private static final long CACHE_MS = 15 * 60 * 1000;
     private static final LruCache<Track, Links> CACHE = new LruCache<>(64);
     private static final LruCache<String, CanvasResult> CANVASES = new LruCache<>(64);
-    private static long nextMusicBrainz;
 
     static final class Track {
         final String title;
@@ -96,7 +97,7 @@ final class SourceCatalog {
         if (cached != null && SystemClock.elapsedRealtime() - cached.fetchedAt < CACHE_MS) return cached;
         Links result = new Links("", "");
         if (!track.title.trim().isEmpty() && !track.artist.trim().isEmpty()) {
-            String query = "recording:" + phrase(track.title) + " AND artist:" + phrase(track.artist);
+            String query = "recording:" + MusicBrainzRequests.phrase(track.title) + " AND artist:" + MusicBrainzRequests.phrase(track.artist);
             JSONArray entries = musicBrainz(MUSICBRAINZ + "?fmt=json&limit=18&query=" + CatalogLinks.encode(query))
                     .optJSONArray("recordings");
             Set<String> spotify = new LinkedHashSet<>();
@@ -167,7 +168,7 @@ final class SourceCatalog {
             if (entry == null) continue;
             long length = entry.optLong("length");
             if (!CatalogLinks.matches(track.title, track.artist, track.length,
-                    entry.optString("title"), artist(entry.optJSONArray("artist-credit")), length)) continue;
+                    entry.optString("title"), MusicBrainzRequests.credits(entry), length)) continue;
             String id;
             try { id = UUID.fromString(entry.optString("id")).toString(); }
             catch (IllegalArgumentException error) { continue; }
@@ -179,16 +180,7 @@ final class SourceCatalog {
             if (delta == bestDelta && !best.contains(id)) best.add(id);
         }
         // An ambiguous recording should fall back to an explicit search on each service.
-        return best.size() <= 2 ? best : List.of();
-    }
-
-    private static String artist(JSONArray credits) {
-        StringBuilder text = new StringBuilder();
-        for (int i = 0; credits != null && i < credits.length(); i++) {
-            JSONObject credit = credits.optJSONObject(i);
-            if (credit != null) text.append(credit.optString("name")).append(credit.optString("joinphrase"));
-        }
-        return text.toString();
+        return best.size() <= 2 ? best : Collections.emptyList();
     }
 
     private static void addIfPresent(Set<String> links, String link) {
@@ -199,14 +191,13 @@ final class SourceCatalog {
         return links.size() == 1 ? links.iterator().next() : "";
     }
 
-    private static String phrase(String input) {
-        return '"' + input.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
-    }
-
     private static JSONObject musicBrainz(String url) throws IOException, JSONException {
-        SystemClock.sleep(Math.max(0, nextMusicBrainz - SystemClock.elapsedRealtime()));
-        if (Thread.currentThread().isInterrupted()) throw new IOException("Catalog request canceled");
-        nextMusicBrainz = SystemClock.elapsedRealtime() + 1100;
+        try {
+            MusicBrainzRequests.awaitStart();
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Catalog request canceled", stopped);
+        }
         return json(url);
     }
 

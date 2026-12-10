@@ -37,6 +37,7 @@ val nowPlayingGlowPatch = patch(
     extendWith("extensions/glow.mpe")
     execute {
         verifyTarget()
+        method("chiave della preferenza del volume", "Lօؚ;", "<clinit>()V", "pref_show_volume_bar")
         method("impostazioni In riproduzione", "Lօؚ;", "a̧()Ljava/util/List;",
             "pref_now_playing_theme", "title_now_playing", "Loُ;-><init>(Lοֳ;ILjava/lang/Integer;Lι͍;Lj⃛;Li̓;I)V")
         val settings = method("render delle impostazioni In riproduzione", SETTINGS_PAGE, VIEW_CREATED, RENDER,
