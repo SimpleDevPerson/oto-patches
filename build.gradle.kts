@@ -3,7 +3,7 @@ import java.security.MessageDigest
 
 plugins { base }
 
-version = "1.2.4"
+version = "1.2.5"
 
 val desktopVersion = "2.6.3"
 val patcherVersion = "2.8.2"
@@ -132,7 +132,7 @@ val androidExtractor = tasks.register<Jar>("androidExtractor") {
 }
 
 val extensionNames = listOf("catalog", "queue", "lastfm", "album", "artwork", "navigation", "glow", "swipe", "sources", "online", "lyrics")
-val catalogUsers = setOf("album", "sources", "online", "lyrics")
+val catalogUsers = setOf("album", "sources", "online", "lyrics", "queue")
 val catalogClasses = layout.buildDirectory.dir("classes/catalog")
 val compileAlbumStubs = tasks.register<JavaCompile>("compileAlbumStubs") {
     source = fileTree("extensions/album/src/stubs/java") { include("**/*.java") }
