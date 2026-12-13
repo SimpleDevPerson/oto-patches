@@ -1,6 +1,6 @@
 package oto.sources;
 
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
@@ -42,6 +42,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.json.JSONException;
+import oto.settings.OtoDialogs;
 
 public final class TrackSources {
     private static final int ART_PAGER = 0x7f0a008b;
@@ -635,13 +636,11 @@ public final class TrackSources {
     }
 
     static void editSpotify(Context context, SourceCatalog.Track track) {
-        EditText input = urlInput(context, "Link o URI Spotify", spotifyOverride(context, track));
-        AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle("Link del brano su Spotify")
-                .setView(input)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("Salva", null).show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+        LinearLayout form = OtoDialogs.form(context);
+        EditText input = urlInput(form, "Link o URI Spotify", spotifyOverride(context, track));
+        Dialog dialog = OtoDialogs.show(context, "Link del brano su Spotify", null, form,
+                context.getString(android.R.string.cancel), null, "Salva");
+        dialog.findViewById(android.R.id.button1).setOnClickListener(view -> {
             String address = input.getText().toString().trim();
             String link = CatalogLinks.spotifyTrack(address);
             if (!address.isEmpty() && link.isEmpty()) {
@@ -661,14 +660,11 @@ public final class TrackSources {
 
     static void editProvider(Context context) {
         SharedPreferences prefs = preferences(context);
-        EditText input = urlInput(context, "https://…/api/canvas", prefs.getString(ENDPOINT, ""));
-        AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle("Indirizzo del provider")
-                .setMessage("Al provider viene inviato l’ID Spotify del brano.")
-                .setView(input)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("Salva", null).show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+        LinearLayout form = OtoDialogs.form(context);
+        EditText input = urlInput(form, "https://…/api/canvas", prefs.getString(ENDPOINT, ""));
+        Dialog dialog = OtoDialogs.show(context, "Indirizzo del provider", "Al provider viene inviato l’ID Spotify del brano.",
+                form, context.getString(android.R.string.cancel), null, "Salva");
+        dialog.findViewById(android.R.id.button1).setOnClickListener(view -> {
             String endpoint = input.getText().toString().trim();
             URI uri = CatalogLinks.https(endpoint);
             if (!endpoint.isEmpty() && (uri == null || uri.getRawQuery() != null || uri.getRawFragment() != null)) {
@@ -685,10 +681,8 @@ public final class TrackSources {
         refreshPanels();
     }
 
-    private static EditText urlInput(Context context, String hint, String value) {
-        EditText input = new EditText(context);
-        input.setSingleLine(true);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+    private static EditText urlInput(LinearLayout form, String hint, String value) {
+        EditText input = OtoDialogs.inputField(form, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         input.setHint(hint);
         input.setText(value);
         return input;
