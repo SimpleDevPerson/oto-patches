@@ -178,8 +178,10 @@ public final class Settings {
             });
         });
         if (!active.linked()) {
+            String apiDetail = active.usesBuiltInApi() ? "API integrata"
+                    : validKeys(active.apiKey, active.secret) ? "Credenziali personalizzate" : "Configurazione iniziale";
             View api = action(account, "Configura API Last.fm", "",
-                    validKeys(active.apiKey, active.secret) ? "Credenziali salvate" : "Configurazione iniziale");
+                    apiDetail);
             api.setOnClickListener(view -> configureApi(context, manager, refresh));
         }
         toggle(account, "Scrobbling", active.enabled, active.linked(), (button, checked) -> manager.database.execute(() -> {
@@ -359,12 +361,14 @@ public final class Settings {
         LinearLayout form = form(context);
         LastFm.Account before = manager.account;
         if (before.linked()) return;
-        addText(form, "Last.fm richiede una chiave API e un segreto per autorizzare Oto Music. "
+        addText(form, "Puoi usare una chiave API e un segreto personali. "
                 + "Questa configurazione resta salvata sul dispositivo.", BODY_TEXT);
         EditText key = credential(form, "Chiave API", InputType.TYPE_TEXT_VARIATION_PASSWORD);
         EditText secret = credential(form, "Segreto condiviso", InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        key.setText(before.apiKey);
-        secret.setText(before.secret);
+        if (!before.usesBuiltInApi()) {
+            key.setText(before.apiKey);
+            secret.setText(before.secret);
+        }
         Dialog dialog = OtoDialogs.show(context, "Configura API Last.fm", null, scroll(form), "Annulla", "Crea chiave", "Salva");
         dialog.findViewById(android.R.id.button3).setOnClickListener(view -> {
             try {

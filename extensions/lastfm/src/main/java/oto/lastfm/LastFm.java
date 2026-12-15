@@ -12,6 +12,10 @@ import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
 final class LastFm {
+    // Built-in Last.fm client credentials from Morphe v2.6.0.
+    private static final String DEFAULT_API_KEY = "986d00852eea80eda8b2930e0abf5c46";
+    private static final String DEFAULT_SECRET = "1d802c749ccec53103400582fcaebd01";
+
     static final class Account {
         final String apiKey;
         final String secret;
@@ -29,6 +33,10 @@ final class LastFm {
 
         boolean linked() { return !session.isEmpty() && !user.isEmpty(); }
 
+        boolean usesBuiltInApi() {
+            return apiKey.equals(DEFAULT_API_KEY) && secret.equals(DEFAULT_SECRET);
+        }
+
         String id() {
             return LastFmClient.hash("SHA-256", apiKey.toLowerCase(Locale.ROOT) + "\n" + user.toLowerCase(Locale.ROOT));
         }
@@ -42,7 +50,7 @@ final class LastFm {
     final ScheduledExecutorService database = Executors.newSingleThreadScheduledExecutor();
     final ScheduledExecutorService network = Executors.newSingleThreadScheduledExecutor();
     private final AndroidStore store;
-    volatile Account account = new Account("", "", "", "", false);
+    volatile Account account = new Account(DEFAULT_API_KEY, DEFAULT_SECRET, "", "", false);
     volatile ScrobbleOptions options;
     private volatile Listening.Track latestNowPlaying;
     private ScheduledFuture<?> delivery;
@@ -59,8 +67,14 @@ final class LastFm {
         database.execute(() -> {
             try {
                 JSONObject saved = store.load();
-                account = new Account(saved.optString("apiKey"), saved.optString("secret"),
-                        saved.optString("user"), saved.optString("session"), saved.optBoolean("enabled"));
+                String apiKey = saved.optString("apiKey");
+                String secret = saved.optString("secret");
+                String session = saved.optString("session");
+                if (apiKey.isEmpty() && secret.isEmpty() && session.isEmpty()) {
+                    apiKey = DEFAULT_API_KEY;
+                    secret = DEFAULT_SECRET;
+                }
+                account = new Account(apiKey, secret, saved.optString("user"), session, saved.optBoolean("enabled"));
             } catch (Exception ignored) {
                 // Reconnecting replaces credentials that can no longer be decrypted.
             }
