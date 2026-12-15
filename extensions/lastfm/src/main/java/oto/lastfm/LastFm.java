@@ -33,6 +33,10 @@ final class LastFm {
 
         boolean linked() { return !session.isEmpty() && !user.isEmpty(); }
 
+        Account withSession(String name, String key) {
+            return new Account(apiKey, secret, name, key, !name.equalsIgnoreCase(user) || enabled);
+        }
+
         boolean usesBuiltInApi() {
             return apiKey.equals(DEFAULT_API_KEY) && secret.equals(DEFAULT_SECRET);
         }
@@ -74,7 +78,8 @@ final class LastFm {
                     apiKey = DEFAULT_API_KEY;
                     secret = DEFAULT_SECRET;
                 }
-                account = new Account(apiKey, secret, saved.optString("user"), session, saved.optBoolean("enabled"));
+                account = new Account(apiKey, secret, saved.optString("user"), session,
+                        saved.optBoolean("enabled", !session.isEmpty()));
             } catch (Exception ignored) {
                 // Reconnecting replaces credentials that can no longer be decrypted.
             }
@@ -194,7 +199,7 @@ final class LastFm {
             if (result == DeliveryQueue.Result.REAUTHENTICATE) {
                 database.execute(() -> {
                     try {
-                        if (account == active) save(new Account(active.apiKey, active.secret, active.user, "", false));
+                        if (account == active) save(new Account(active.apiKey, active.secret, active.user, "", active.enabled));
                     } catch (Exception ignored) {
                         schedule(60);
                     }
