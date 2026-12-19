@@ -1,6 +1,6 @@
 # Oto Music Patches
 
-Dieci patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.2.7.mpp`.
+Undici patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.2.8.mpp`.
 
 | Patch | Comportamento |
 | --- | --- |
@@ -14,6 +14,7 @@ Dieci patch selezionabili singolarmente per Oto Music `com.piyush.music`, versio
 | Fonti dei brani e Canvas | Cerca i Canvas di Spotify tramite Aura Music e riproduce clip mute in **In riproduzione**. Supporta anche le clip locali. |
 | Ricerca e streaming online | Aggiunge **YouTube Music** in fondo alla ricerca di Oto. Riproduce i risultati nel player di Oto. |
 | Fonti dei testi | Aggiunge 14 fonti attivabili e riordinabili per la ricerca dei testi, con sincronizzazione parola per parola quando disponibile. |
+| Notifica di riproduzione in pausa | Mantiene il servizio disponibile per il tasto **Riproduci** della notifica quando rimuovi Oto dai recenti con un brano in pausa. |
 
 ## Aggiungi a Morphe Manager
 
@@ -59,7 +60,7 @@ Morphe Desktop 2.6.3 accetta l’APKM fornito, fonde i 36 moduli e produce un AP
 
 ```powershell
 $apkm = (Resolve-Path -LiteralPath (Read-Host 'Percorso del file APKM di Oto Music 5.1.8')).Path
-$mpp = (Resolve-Path .\build\libs\oto-patches-1.2.7.mpp).Path
+$mpp = (Resolve-Path .\build\libs\oto-patches-1.2.8.mpp).Path
 java -jar $cli list-patches --patches $mpp --with-versions --with-packages
 $verify = @('--exclusive', '--validate', "--verify-with-sdk=$sdk", '-p', $mpp)
 java -jar $cli patch @verify -e 'Coda prioritaria' -o "$work\queue.apk" -r "$work\queue.json" $apkm
@@ -72,7 +73,8 @@ java -jar $cli patch @verify -e 'Gesti per la coda' -o "$work\swipe.apk" -r "$wo
 java -jar $cli patch @verify -e 'Fonti dei brani e Canvas' -o "$work\sources.apk" -r "$work\sources.json" $apkm
 java -jar $cli patch @verify -e 'Ricerca e streaming online' -o "$work\online.apk" -r "$work\online.json" $apkm
 java -jar $cli patch @verify -e 'Fonti dei testi' -o "$work\lyrics.apk" -r "$work\lyrics.json" $apkm
-java -jar $cli patch @verify -e 'Coda prioritaria' -e 'Scrobbling Last.fm' -e 'Brani mancanti negli album' -e 'Copertine per Collegamento al telefono' -e 'Barra di navigazione fluttuante' -e 'Personalizzazione tema Glow' -e 'Gesti per la coda' -e 'Fonti dei brani e Canvas' -e 'Ricerca e streaming online' -e 'Fonti dei testi' -o "$work\all.apk" -r "$work\all.json" $apkm
+java -jar $cli patch @verify -e 'Notifica di riproduzione in pausa' -o "$work\notification.apk" -r "$work\notification.json" $apkm
+java -jar $cli patch @verify -e 'Coda prioritaria' -e 'Scrobbling Last.fm' -e 'Brani mancanti negli album' -e 'Copertine per Collegamento al telefono' -e 'Barra di navigazione fluttuante' -e 'Personalizzazione tema Glow' -e 'Gesti per la coda' -e 'Fonti dei brani e Canvas' -e 'Ricerca e streaming online' -e 'Fonti dei testi' -e 'Notifica di riproduzione in pausa' -o "$work\all.apk" -r "$work\all.json" $apkm
 ```
 
 L'output e la firma di test si trovano nella cartella temporanea. Usa un emulatore o un dispositivo separato dal profilo con i dati Oto dell’utente. Per installare sulla copia di test, esegui `adb -s SERIAL_TEST install "$work\all.apk"` dopo aver verificato il seriale con `adb devices -l`. Il package rimane `com.piyush.music`.
@@ -192,7 +194,7 @@ Le opzioni di Last.fm sono state confrontate con la patch Scrobbling per YouTube
 | Identità input | SHA-256 APKM `bb01ef8ee44ed3ff77036a1c819c23315331c25f8827076f2f27b8ac8ef6e25e`. SHA-256 del base APK `0afb5611ab5fcb10513f34d0691b6f636d57110b998d59e38f7dc32f7fb82cd1`. |
 | Analisi input | Manifest, tabella risorse, `classes.dex` e `classes2.dex` ispezionati fuori dal progetto. I fingerprint verificano descrittori, riferimenti e cardinalità dei punti di inserimento. |
 | Test automatizzati | 280 controlli JVM. Coprono l’ordine della coda, gli identificatori delle pagine del player e dei brani YouTube Music, la selezione dei brani mancanti, i link Spotify, le fonti dei testi, le copertine, il riuso e le informazioni delle sorgenti audio e i valori predefiniti Last.fm. Un server finto verifica accesso, scrobbling, classifiche per periodo e risposte Last.fm, incluso il codice 33. |
-| Applicazione APKM | Morphe e Android SDK hanno verificato il bundle con tutte e dieci le patch sulla copia con package separato. Rapporti JSON e log in `$work`. |
+| Applicazione APKM | Morphe e Android SDK hanno verificato il bundle con tutte e undici le patch sulla copia con package separato. Rapporti JSON e log in `$work`. |
 | Dispositivo | La copia con package separato è stata installata e avviata su Android. Sul Galaxy sono stati verificati i gesti per la coda e per le playlist, la copertina nel player YouTube Music, oltre un minuto di streaming a velocità normale e la ripresa dopo un salto di posizione. |
 | Account Last.fm reale | Il collegamento e la visualizzazione delle statistiche con un account reale restano da verificare su Android. |
 
