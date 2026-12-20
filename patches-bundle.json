@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-19T17:07:39",
-  "description": "Dodici patch per Oto Music 5.1.8 (280050108). Importa le icone adattive di Morphe Manager e conserva la risoluzione delle copertine nei controlli multimediali.",
-  "download_url": "https://github.com/SimpleDevPerson/oto-patches/releases/download/v1.2.9/oto-patches-1.2.9.mpp",
+  "created_at": "2026-12-20T13:17:27",
+  "description": "Dodici patch per Oto Music 5.1.8 (280050108). Aggiunge due azioni alla Coda prioritaria e un URI per le copertine di Collegamento al telefono.",
+  "download_url": "https://github.com/SimpleDevPerson/oto-patches/releases/download/v1.2.10/oto-patches-1.2.10.mpp",
   "signature_download_url": "",
-  "version": "1.2.9"
+  "version": "1.2.10"
 }

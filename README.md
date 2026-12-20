@@ -1,10 +1,10 @@
 # Oto Music Patches
 
-Dodici patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.2.9.mpp`.
+Dodici patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.2.10.mpp`.
 
 | Patch | Comportamento |
 | --- | --- |
-| Coda prioritaria | La scelta di un brano dalla scheda **Brani** avvia una coda con i generi affini per primi in **Riproduzione automatica**. **Coda** mostra lo storico, il brano corrente e le aggiunte manuali in attesa. **Aggiungi alla coda** accoda alla lista manuale, **Riproduci dopo** inserisce in testa. I controlli di Oto permettono di rimuovere brani da entrambe le sezioni e di trascinare ogni riga all’interno della sua sezione. |
+| Coda prioritaria | La scelta di un brano dalla scheda **Brani** avvia una coda con i generi affini per primi in **Riproduzione automatica**. **Coda** mostra lo storico, il brano corrente e le aggiunte manuali in attesa. **Aggiungi alla coda** accoda alla lista manuale, **Riproduci dopo** inserisce in testa. Dal menu dei tre puntini di **Riproduzione automatica**, **Aggiungi alla coda** sposta solo il brano selezionato. **Aggiungi alla coda fino a qui** sposta anche quelli che lo precedono nella sezione. Entrambe lasciano proseguire il brano in ascolto. |
 | Scrobbling Last.fm | Aggiunge una pagina **Last.fm** accessibile dalla categoria **LAST.FM** sopra **REPLAYGAIN** nelle impostazioni **Audio**. Usa i metadati dei brani locali e registra gli ascolti oltre 30 secondi di durata al minore fra metà durata e quattro minuti di riproduzione effettiva. |
 | Brani mancanti negli album | Completa la lista dell’album con righe grigie per le tracce senza un file locale e rende riproducibili i singoli della libreria con lo stesso titolo e artista. |
 | Copertine per Collegamento al telefono | Pubblica la copertina già caricata da Oto nella sessione multimediale locale e nella notifica di riproduzione. |
@@ -69,7 +69,7 @@ Morphe Desktop 2.6.3 accetta l’APKM fornito, fonde i 36 moduli e produce un AP
 
 ```powershell
 $apkm = (Resolve-Path -LiteralPath (Read-Host 'Percorso del file APKM di Oto Music 5.1.8')).Path
-$mpp = (Resolve-Path .\build\libs\oto-patches-1.2.9.mpp).Path
+$mpp = (Resolve-Path .\build\libs\oto-patches-1.2.10.mpp).Path
 java -jar $cli list-patches --patches $mpp --with-versions --with-packages
 $verify = @('--exclusive', '--validate', "--verify-with-sdk=$sdk", '-p', $mpp)
 java -jar $cli patch @verify -e 'Coda prioritaria' -o "$work\queue.apk" -r "$work\queue.json" $apkm
@@ -150,7 +150,7 @@ Apri la schermata principale e passa fra le schede inferiori. La pillola usa le 
 
 ## Copertine per Collegamento al telefono
 
-Avvia su Android un brano locale con copertina e apri il lettore di **Collegamento al telefono** su Windows. Passa a un brano di un altro album e a uno senza copertina per verificare aggiornamento e cancellazione dell’immagine. La patch usa in `ART` e `DISPLAY_ICON` la stessa copertina che Oto pubblica in `ALBUM_ART`, alla risoluzione scelta dall’app. La copertina completa anche l’icona grande della notifica quando è vuota e corrisponde al brano attivo. [Android MediaMetadata](https://developer.android.com/reference/android/media/MediaMetadata)
+Avvia su Android un brano locale con copertina e apri il lettore di **Collegamento al telefono** su Windows. Passa a un brano di un altro album e a uno senza copertina per verificare aggiornamento e cancellazione dell’immagine. La patch pubblica sia i bitmap della sessione sia un URI per leggere la copertina alla risoluzione caricata da Oto. Il provider concede accesso temporaneo alla sola copertina corrente a Collegamento a Windows e all’interfaccia Android. [Android MediaMetadata](https://developer.android.com/reference/android/media/MediaMetadata)
 
 ## Brani mancanti negli album
 
@@ -202,7 +202,7 @@ Le opzioni di Last.fm sono state confrontate con la patch Scrobbling per YouTube
 | --- | --- |
 | Identità input | SHA-256 APKM `bb01ef8ee44ed3ff77036a1c819c23315331c25f8827076f2f27b8ac8ef6e25e`. SHA-256 del base APK `0afb5611ab5fcb10513f34d0691b6f636d57110b998d59e38f7dc32f7fb82cd1`. |
 | Analisi input | Manifest, tabella risorse, `classes.dex` e `classes2.dex` ispezionati fuori dal progetto. I fingerprint verificano descrittori, riferimenti e cardinalità dei punti di inserimento. |
-| Test automatizzati | 280 controlli JVM. Coprono l’ordine della coda, gli identificatori delle pagine del player e dei brani YouTube Music, la selezione dei brani mancanti, i link Spotify, le fonti dei testi, le copertine, il riuso e le informazioni delle sorgenti audio e i valori predefiniti Last.fm. Un server finto verifica accesso, scrobbling, classifiche per periodo e risposte Last.fm, incluso il codice 33. |
+| Test automatizzati | 296 controlli JVM. Coprono l’ordine della coda, gli identificatori delle pagine del player e dei brani YouTube Music, la selezione dei brani mancanti, i link Spotify, le fonti dei testi, le copertine, il riuso e le informazioni delle sorgenti audio e i valori predefiniti Last.fm. Un server finto verifica accesso, scrobbling, classifiche per periodo e risposte Last.fm, incluso il codice 33. |
 | Applicazione APKM | Morphe e Android SDK hanno verificato il bundle con tutte e dodici le patch sulla copia con package separato. Rapporti JSON e log in `$work`. |
 | Dispositivo | La copia con package separato è stata installata e avviata su Android. Sul Galaxy sono stati verificati i gesti per la coda e per le playlist, la copertina nel player YouTube Music, oltre un minuto di streaming a velocità normale e la ripresa dopo un salto di posizione. |
 | Account Last.fm reale | Il collegamento e la visualizzazione delle statistiche con un account reale restano da verificare su Android. |

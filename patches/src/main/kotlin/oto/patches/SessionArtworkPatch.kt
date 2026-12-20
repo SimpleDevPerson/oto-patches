@@ -4,6 +4,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -13,6 +14,7 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference
 
 private const val PUBLISHER = "Lj҃;"
 private const val PUT_BITMAP = "Li֔;->a̞(Ljava/lang/String;Landroid/graphics/Bitmap;)V"
+private const val PUT_STRING = "Li֔;->a̠(Ljava/lang/String;Ljava/lang/String;)V"
 private const val PUBLISH = "Ljͧ;->ả(Landroid/support/v4/media/MediaMetadataCompat;)V"
 private const val ALBUM_ART = "android.media.metadata.ALBUM_ART"
 private const val ARTWORK_RUNTIME = "Loto/artwork/SessionArtwork;"
@@ -27,9 +29,19 @@ val sessionArtworkPatch = patch(
     extendWith("extensions/artwork.mpe")
     execute {
         verifyTarget()
+        resourceXml("AndroidManifest.xml").use { manifest ->
+            val app = manifest.root.children("application").singleOrNull()
+                ?: throw PatchException("Copertine per Collegamento al telefono: atteso un solo elemento application")
+            app.appendChild("provider") {
+                setAttribute("android:name", "oto.artwork.SessionArtworkProvider")
+                setAttribute("android:authorities", "com.piyush.music.oto.session.artwork")
+                setAttribute("android:exported", "false")
+                setAttribute("android:grantUriPermissions", "true")
+            }
+        }
         val metadata = method("copertina della sessione locale", PUBLISHER,
             "à($PUBLISHER${SONG}JJLϲ̍;)Ljava/lang/Object;", ALBUM_ART, "android.media.metadata.ART",
-            "android.media.metadata.DISPLAY_TITLE", PUT_BITMAP, PUBLISH)
+            "android.media.metadata.DISPLAY_TITLE", PUT_BITMAP, PUT_STRING, PUBLISH)
         val instructions = metadata.implementation!!.instructions
         val coverKey = instructions.indices.singleOrNull { index ->
             ((instructions[index] as? ReferenceInstruction)?.reference as? StringReference)?.string == ALBUM_ART &&
@@ -43,12 +55,20 @@ val sessionArtworkPatch = patch(
         if (guard?.opcode != Opcode.IF_EQZ) throw PatchException("Fingerprint copertina della sessione locale: controllo bitmap inatteso")
         val afterCover = instructions[coverKey + 2]
         metadata.addInstructions(coverKey + 2, """
-            invoke-static {v$cover, v5, v6}, $ARTWORK_RUNTIME->remember(Landroid/graphics/Bitmap;J)V
             const-string v$key, "android.media.metadata.ART"
             invoke-virtual {v$builder, v$key, v$cover}, $PUT_BITMAP
             const-string v$key, "android.media.metadata.DISPLAY_ICON"
             invoke-virtual {v$builder, v$key, v$cover}, $PUT_BITMAP
-        """)
+            invoke-static {v$cover, v5, v6}, $ARTWORK_RUNTIME->remember(Landroid/graphics/Bitmap;J)Ljava/lang/String;
+            move-result-object v$cover
+            if-eqz v$cover, :no_uri
+            const-string v$key, "android.media.metadata.DISPLAY_ICON_URI"
+            invoke-virtual {v$builder, v$key, v$cover}, $PUT_STRING
+            const-string v$key, "android.media.metadata.ART_URI"
+            invoke-virtual {v$builder, v$key, v$cover}, $PUT_STRING
+            const-string v$key, "android.media.metadata.ALBUM_ART_URI"
+            invoke-virtual {v$builder, v$key, v$cover}, $PUT_STRING
+        """, ExternalLabel("no_uri", afterCover))
         metadata.replaceInstruction(coverKey - 1, "invoke-static {v$cover}, $ARTWORK_RUNTIME->clearIfMissing(Landroid/graphics/Bitmap;)V")
         metadata.addInstructions(coverKey, """
             if-eqz v$cover, :no_cover
