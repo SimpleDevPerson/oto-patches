@@ -2,6 +2,10 @@
 
 Dodici patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.2.11.mpp`.
 
+<a href="https://morphe.software/add-source?github=SimpleDevPerson/oto-patches&amp;name=Oto%20Music%20Patches&amp;app=com.piyush.music">
+  <img src="docs/images/add-to-morphe.svg" alt="Aggiungi Oto Music Patches a Morphe Manager" height="48">
+</a>
+
 | Patch | Comportamento |
 | --- | --- |
 | Coda prioritaria | La scelta di un brano dalla scheda **Brani** avvia una coda con i generi affini per primi in **Riproduzione automatica**. **Coda** mostra lo storico, il brano corrente e le aggiunte manuali in attesa. **Aggiungi alla coda** accoda alla lista manuale, **Riproduci dopo** inserisce in testa. Dal menu dei tre puntini di **Riproduzione automatica**, **Aggiungi alla coda** sposta solo il brano selezionato. **Aggiungi alla coda fino a qui** sposta anche quelli che lo precedono nella sezione. Entrambe lasciano proseguire il brano in ascolto. |
@@ -19,11 +23,23 @@ Dodici patch selezionabili singolarmente per Oto Music `com.piyush.music`, versi
 
 ## Aggiungi a Morphe Manager
 
-[**Apri in Morphe Manager**](https://morphe.software/add-source?github=SimpleDevPerson/oto-patches&name=Oto%20Music%20Patches&app=com.piyush.music) · [Scarica il bundle `.mpp`](https://github.com/SimpleDevPerson/oto-patches/releases/latest)
+Tocca **Add to Morphe** su Android e conferma l’aggiunta della sorgente. Puoi anche inserire `https://github.com/SimpleDevPerson/oto-patches` in **Sorgenti → + → Remota**. [Guida alle sorgenti Morphe](https://github.com/MorpheApp/morphe-manager/blob/main/docs/patch-sources.md)
 
-Apri il link su Android e conferma l’aggiunta della sorgente. La repository è pubblica e l’importazione funziona senza token GitHub. Puoi anche inserire `https://github.com/SimpleDevPerson/oto-patches` in **Sorgenti → + → Remota**. [Guida alle sorgenti Morphe](https://github.com/MorpheApp/morphe-manager/blob/main/docs/patch-sources.md)
+Per l’importazione locale, seleziona il bundle in **Sorgenti → + → Locale**. [Scarica il bundle `.mpp`](https://github.com/SimpleDevPerson/oto-patches/releases/latest)
 
-Per l’importazione locale, scarica il file `.mpp` dalla release e selezionalo in **Sorgenti → + → Locale**.
+## Screenshot
+
+| Coda prioritaria | Menu di Riproduzione automatica | Tema Glow |
+| :---: | :---: | :---: |
+| <img src="docs/images/queue.png" alt="Coda manuale e Riproduzione automatica in Oto" width="240"> | <img src="docs/images/queue-menu.png" alt="Voci Aggiungi alla coda e Aggiungi alla coda fino a qui" width="240"> | <img src="docs/images/glow.png" alt="Tema Glow con barra di avanzamento ondulata" width="240"> |
+
+| Barra e mini player fluttuanti | Gesti per la coda | Configura Canvas |
+| :---: | :---: | :---: |
+| <img src="docs/images/floating-navigation.png" alt="Mini player e barra di navigazione fluttuanti nella raccolta" width="240"> | <img src="docs/images/swipe.png" alt="Feedback verde quando si scorre un brano nella raccolta" width="240"> | <img src="docs/images/canvas-settings.png" alt="Impostazioni dei provider Canvas e delle clip locali" width="240"> |
+
+| Scrobbling Last.fm | Fonti dei testi |
+| :---: | :---: |
+| <img src="docs/images/lastfm.png" alt="Impostazioni per il collegamento a Last.fm e lo scrobbling" width="240"> | <img src="docs/images/lyrics-sources.png" alt="Fonti dei testi con maniglie di riordino e badge Parola per parola" width="240"> |
 
 ## Icona app personalizzata
 
