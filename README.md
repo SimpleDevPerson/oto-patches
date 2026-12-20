@@ -2,44 +2,32 @@
 
 Dodici patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.2.11.mpp`.
 
+## Aggiungi a Morphe Manager
+
 <a href="https://morphe.software/add-source?github=SimpleDevPerson/oto-patches&amp;name=Oto%20Music%20Patches&amp;app=com.piyush.music">
   <img src="docs/images/add-to-morphe.svg" alt="Aggiungi Oto Music Patches a Morphe Manager" height="48">
 </a>
-
-| Patch | Comportamento |
-| --- | --- |
-| Coda prioritaria | La scelta di un brano dalla scheda **Brani** avvia una coda con i generi affini per primi in **Riproduzione automatica**. **Coda** mostra lo storico, il brano corrente e le aggiunte manuali in attesa. **Aggiungi alla coda** accoda alla lista manuale, **Riproduci dopo** inserisce in testa. Dal menu dei tre puntini di **Riproduzione automatica**, **Aggiungi alla coda** sposta solo il brano selezionato. **Aggiungi alla coda fino a qui** sposta anche quelli che lo precedono nella sezione. Entrambe lasciano proseguire il brano in ascolto. |
-| Scrobbling Last.fm | Aggiunge una pagina **Last.fm** accessibile dalla categoria **LAST.FM** sopra **REPLAYGAIN** nelle impostazioni **Audio**. Usa i metadati dei brani locali e registra gli ascolti oltre 30 secondi di durata al minore fra metà durata e quattro minuti di riproduzione effettiva. |
-| Brani mancanti negli album | Completa la lista dell’album con righe grigie per le tracce senza un file locale e rende riproducibili i singoli della libreria con lo stesso titolo e artista. |
-| Copertine per Collegamento al telefono | Pubblica la copertina già caricata da Oto nella sessione multimediale locale e nella notifica di riproduzione. |
-| Barra di navigazione fluttuante | Aggiunge tre layout con anteprima per la barra inferiore e il player ridotto, selezionabili in **Temi e colori**. |
-| Personalizzazione tema Glow | Aggiunge due toggle in **In riproduzione** per la barra ondulata di Material You e le icone arrotondate del player Glow. |
-| Gesti per la coda | Scorri a sinistra per accodare un brano e a destra per aggiungerlo a una playlist o rimuoverlo da quella aperta. |
-| Fonti dei brani e Canvas | Cerca i Canvas di Spotify tramite Aura Music e riproduce clip mute in **In riproduzione**. Supporta anche le clip locali. |
-| Ricerca e streaming online | Aggiunge **YouTube Music** in fondo alla ricerca di Oto. Riproduce i risultati nel player di Oto. |
-| Fonti dei testi | Aggiunge 14 fonti attivabili e riordinabili per la ricerca dei testi, con sincronizzazione parola per parola quando disponibile. |
-| Notifica di riproduzione in pausa | Mantiene il servizio disponibile per il tasto **Riproduci** della notifica quando rimuovi Oto dai recenti con un brano in pausa. |
-| Icona app personalizzata | Importa un’icona adattiva creata con l’editor di Morphe Manager e la usa nel launcher. |
-
-## Aggiungi a Morphe Manager
 
 Tocca **Add to Morphe** su Android e conferma l’aggiunta della sorgente. Puoi anche inserire `https://github.com/SimpleDevPerson/oto-patches` in **Sorgenti → + → Remota**. [Guida alle sorgenti Morphe](https://github.com/MorpheApp/morphe-manager/blob/main/docs/patch-sources.md)
 
 Per l’importazione locale, seleziona il bundle in **Sorgenti → + → Locale**. [Scarica il bundle `.mpp`](https://github.com/SimpleDevPerson/oto-patches/releases/latest)
 
-## Screenshot
+## Patch disponibili
 
-| Coda prioritaria | Menu di Riproduzione automatica | Tema Glow |
-| :---: | :---: | :---: |
-| <img src="docs/images/queue.png" alt="Coda manuale e Riproduzione automatica in Oto" width="240"> | <img src="docs/images/queue-menu.png" alt="Voci Aggiungi alla coda e Aggiungi alla coda fino a qui" width="240"> | <img src="docs/images/glow.png" alt="Tema Glow con barra di avanzamento ondulata" width="240"> |
-
-| Barra e mini player fluttuanti | Gesti per la coda | Configura Canvas |
-| :---: | :---: | :---: |
-| <img src="docs/images/floating-navigation.png" alt="Mini player e barra di navigazione fluttuanti nella raccolta" width="240"> | <img src="docs/images/swipe.png" alt="Feedback verde quando si scorre un brano nella raccolta" width="240"> | <img src="docs/images/canvas-settings.png" alt="Impostazioni dei provider Canvas e delle clip locali" width="240"> |
-
-| Scrobbling Last.fm | Fonti dei testi |
-| :---: | :---: |
-| <img src="docs/images/lastfm.png" alt="Impostazioni per il collegamento a Last.fm e lo scrobbling" width="240"> | <img src="docs/images/lyrics-sources.png" alt="Fonti dei testi con maniglie di riordino e badge Parola per parola" width="240"> |
+| Patch | Comportamento | Screenshot |
+| --- | --- | :---: |
+| Coda prioritaria | La scelta di un brano dalla scheda **Brani** avvia una coda con i generi affini per primi in **Riproduzione automatica**. **Coda** mostra lo storico, il brano corrente e le aggiunte manuali in attesa. **Aggiungi alla coda** accoda alla lista manuale, **Riproduci dopo** inserisce in testa. Dal menu dei tre puntini di **Riproduzione automatica**, **Aggiungi alla coda** sposta solo il brano selezionato. **Aggiungi alla coda fino a qui** sposta anche quelli che lo precedono nella sezione. Entrambe lasciano proseguire il brano in ascolto. | <a href="docs/images/queue.png"><img src="docs/images/queue.png" alt="Coda manuale e Riproduzione automatica in Oto" width="125"></a> <a href="docs/images/queue-menu.png"><img src="docs/images/queue-menu.png" alt="Voci Aggiungi alla coda e Aggiungi alla coda fino a qui" width="125"></a> |
+| Scrobbling Last.fm | Aggiunge una pagina **Last.fm** accessibile dalla categoria **LAST.FM** sopra **REPLAYGAIN** nelle impostazioni **Audio**. Usa i metadati dei brani locali e registra gli ascolti oltre 30 secondi di durata al minore fra metà durata e quattro minuti di riproduzione effettiva. | <a href="docs/images/lastfm.png"><img src="docs/images/lastfm.png" alt="Impostazioni per il collegamento a Last.fm e lo scrobbling" width="170"></a> |
+| Brani mancanti negli album | Completa la lista dell’album con righe grigie per le tracce senza un file locale e rende riproducibili i singoli della libreria con lo stesso titolo e artista. | — |
+| Copertine per Collegamento al telefono | Pubblica la copertina già caricata da Oto nella sessione multimediale locale e nella notifica di riproduzione. | — |
+| Barra di navigazione fluttuante | Aggiunge tre layout con anteprima per la barra inferiore e il player ridotto, selezionabili in **Temi e colori**. | <a href="docs/images/floating-navigation.png"><img src="docs/images/floating-navigation.png" alt="Mini player e barra di navigazione fluttuanti nella raccolta" width="170"></a> |
+| Personalizzazione tema Glow | Aggiunge due toggle in **In riproduzione** per la barra ondulata di Material You e le icone arrotondate del player Glow. | <a href="docs/images/glow.png"><img src="docs/images/glow.png" alt="Tema Glow con barra di avanzamento ondulata" width="170"></a> |
+| Gesti per la coda | Scorri a sinistra per accodare un brano e a destra per aggiungerlo a una playlist o rimuoverlo da quella aperta. | <a href="docs/images/swipe.png"><img src="docs/images/swipe.png" alt="Feedback verde quando si scorre un brano nella raccolta" width="170"></a> |
+| Fonti dei brani e Canvas | Cerca i Canvas di Spotify tramite Aura Music e riproduce clip mute in **In riproduzione**. Supporta anche le clip locali. | <a href="docs/images/canvas-settings.png"><img src="docs/images/canvas-settings.png" alt="Impostazioni dei provider Canvas e delle clip locali" width="170"></a> |
+| Ricerca e streaming online | Aggiunge **YouTube Music** in fondo alla ricerca di Oto. Riproduce i risultati nel player di Oto. | — |
+| Fonti dei testi | Aggiunge 14 fonti attivabili e riordinabili per la ricerca dei testi, con sincronizzazione parola per parola quando disponibile. | <a href="docs/images/lyrics-sources.png"><img src="docs/images/lyrics-sources.png" alt="Fonti dei testi con maniglie di riordino e badge Parola per parola" width="170"></a> |
+| Notifica di riproduzione in pausa | Mantiene il servizio disponibile per il tasto **Riproduci** della notifica quando rimuovi Oto dai recenti con un brano in pausa. | — |
+| Icona app personalizzata | Importa un’icona adattiva creata con l’editor di Morphe Manager e la usa nel launcher. | — |
 
 ## Icona app personalizzata
 
