@@ -1,6 +1,6 @@
 # Oto Music Patches
 
-Dodici patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.2.10.mpp`.
+Dodici patch selezionabili singolarmente per Oto Music `com.piyush.music`, versione `5.1.8`, versionCode `280050108`. Le patch sono disattivate per impostazione predefinita. Il bundle è in `build/libs/oto-patches-1.2.11.mpp`.
 
 | Patch | Comportamento |
 | --- | --- |
@@ -69,7 +69,7 @@ Morphe Desktop 2.6.3 accetta l’APKM fornito, fonde i 36 moduli e produce un AP
 
 ```powershell
 $apkm = (Resolve-Path -LiteralPath (Read-Host 'Percorso del file APKM di Oto Music 5.1.8')).Path
-$mpp = (Resolve-Path .\build\libs\oto-patches-1.2.10.mpp).Path
+$mpp = (Resolve-Path .\build\libs\oto-patches-1.2.11.mpp).Path
 java -jar $cli list-patches --patches $mpp --with-versions --with-packages
 $verify = @('--exclusive', '--validate', "--verify-with-sdk=$sdk", '-p', $mpp)
 java -jar $cli patch @verify -e 'Coda prioritaria' -o "$work\queue.apk" -r "$work\queue.json" $apkm
@@ -150,7 +150,7 @@ Apri la schermata principale e passa fra le schede inferiori. La pillola usa le 
 
 ## Copertine per Collegamento al telefono
 
-Avvia su Android un brano locale con copertina e apri il lettore di **Collegamento al telefono** su Windows. Passa a un brano di un altro album e a uno senza copertina per verificare aggiornamento e cancellazione dell’immagine. La patch pubblica sia i bitmap della sessione sia un URI per leggere la copertina alla risoluzione caricata da Oto. Il provider concede accesso temporaneo alla sola copertina corrente a Collegamento a Windows e all’interfaccia Android. [Android MediaMetadata](https://developer.android.com/reference/android/media/MediaMetadata)
+Avvia su Android un brano locale con copertina e apri il lettore di **Collegamento al telefono** su Windows. Passa a un brano di un altro album e a uno senza copertina per verificare aggiornamento e cancellazione dell’immagine. La patch pubblica sia i bitmap della sessione sia un URI per leggere la copertina alla risoluzione caricata da Oto. La notifica usa lo stesso URI quando disponibile e richiede a Glide una copertina da 768 pixel per il percorso bitmap. Il provider concede accesso temporaneo alla sola copertina corrente a Collegamento a Windows e all’interfaccia Android. [Android MediaMetadata](https://developer.android.com/reference/android/media/MediaMetadata)
 
 ## Brani mancanti negli album
 

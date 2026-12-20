@@ -33,7 +33,18 @@ public final class SessionArtwork {
 
     public static Bitmap forNotification(Bitmap original, long songId) {
         Cover cover = current;
-        return original == null && cover != null && cover.songId == songId ? cover.bitmap : original;
+        if (cover == null || cover.songId != songId) return original;
+        if (original == null || shortestEdge(cover.bitmap) >= shortestEdge(original)) return cover.bitmap;
+        return original;
+    }
+
+    public static String notificationUri(Object bitmap) {
+        Cover cover = current;
+        return cover != null && cover.bitmap == bitmap && cover.uri != null ? cover.uri.toString() : null;
+    }
+
+    private static int shortestEdge(Bitmap bitmap) {
+        return Math.min(bitmap.getWidth(), bitmap.getHeight());
     }
 
     private static final class Cover {
